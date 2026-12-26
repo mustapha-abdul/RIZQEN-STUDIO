@@ -10,7 +10,6 @@ const root = path.resolve(__dirname, "..");
 const dist = path.join(root, "dist");
 
 app.disable("x-powered-by");
-// Render runs the app behind its own reverse proxy.
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "32kb" }));
 
@@ -22,8 +21,21 @@ const generationLimit = rateLimit({
   message: { error: "Generation limit reached. Please try again later." }
 });
 
+function configuredProviders() {
+  return [
+    { name: "Google Gemini", key: process.env.GEMINI_API_KEY },
+    { name: "Groq", key: process.env.GROQ_API_KEY },
+    { name: "OpenRouter free models", key: process.env.OPENROUTER_API_KEY }
+  ].filter((provider) => Boolean(provider.key));
+}
+
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", service: "rizqen-studio", aiConfigured: Boolean(process.env.GROQ_API_KEY) });
+  res.json({
+    status: "ok",
+    service: "rizqen-studio",
+    aiConfigured: configuredProviders().length > 0,
+    aiProviders: configuredProviders().map((provider) => provider.name)
+  });
 });
 
 function normalizeFiles(input) {
@@ -37,8 +49,6 @@ function normalizeFiles(input) {
     .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes(".."))
     .slice(0, 6);
 
-  // Models sometimes return ./index.html, pages/index.html or home.html.
-  // Promote the first safe HTML document to the required entry point.
   if (!files.some((file) => file.path.toLowerCase() === "index.html")) {
     const html = files.find((file) => file.path.toLowerCase().endsWith(".html"));
     if (html) html.path = "index.html";
@@ -46,54 +56,122 @@ function normalizeFiles(input) {
   return files;
 }
 
-async function requestGeneration(prompt, projectType, repair = false) {
-  const system = [
-    "You are the code-generation engine for RIZQEN STUDIO.",
-    "Act as a senior product designer and front-end engineer. Build a complete, professional, production-quality first version from the user's brief, not a generic template.",
-    "Return one valid JSON object only, with projectName (string), summary (string), and files (array).",
-    "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document. Include styles.css and app.js.",
-    "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
-    "INTERACTION REQUIREMENTS: every visible button, link, tab, menu, form, search, filter, toggle and CTA must work. Implement real client-side behavior in app.js; forms must validate and show success/error feedback; menus must open/close; tabs must switch content; buttons must perform their labelled action. Never render dead buttons or href='#' placeholders.",
-    "MOTION REQUIREMENTS: add refined transitions for hover, focus, open/close and state changes; add subtle entrance/reveal animations using CSS keyframes and IntersectionObserver where appropriate; respect prefers-reduced-motion; avoid excessive motion.",
-    "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
-    "Use plain HTML, CSS and browser JavaScript. Do not use remote libraries, CDNs, package scripts, secrets, external API keys, or executable backend code.",
-    "Do not claim forms, payments, authentication or external services are connected unless they truly are. For unavailable backend actions, provide a clear honest demo interaction.",
-    "Maximum 6 files. Keep implementation concise enough to fit the response limit. No markdown fences."
-  ].join(" ");
-  const user = repair
-    ? `Your previous response did not contain a usable index.html. Correct it now. Return a complete project with path exactly "index.html". Also obey the mobile-first responsive, working interaction, accessibility and motion requirements. Project type: ${projectType}. Brief: ${prompt}`
-    : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the project files now.`;
+const system = [
+  "You are the code-generation engine for RIZQEN STUDIO.",
+  "Act as a senior product designer and front-end engineer. Build a complete, professional, production-quality first version from the user's brief, not a generic template.",
+  "Return one valid JSON object only, with projectName (string), summary (string), and files (array).",
+  "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document. Include styles.css and app.js.",
+  "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
+  "INTERACTION REQUIREMENTS: every visible button, link, tab, menu, form, search, filter, toggle and CTA must work. Implement real client-side behavior in app.js; forms must validate and show success/error feedback; menus must open/close; tabs must switch content; buttons must perform their labelled action. Never render dead buttons or href='#' placeholders.",
+  "MOTION REQUIREMENTS: add refined transitions for hover, focus, open/close and state changes; add subtle entrance/reveal animations using CSS keyframes and IntersectionObserver where appropriate; respect prefers-reduced-motion; avoid excessive motion.",
+  "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
+  "Use plain HTML, CSS and browser JavaScript. Do not use remote libraries, CDNs, secrets, external API keys, or executable backend code.",
+  "Do not claim forms, payments, authentication or external services are connected unless they truly are. For unavailable backend actions, provide a clear honest demo interaction.",
+  "Maximum 6 files. Keep implementation concise enough to fit the response limit. No markdown fences."
+].join(" ");
 
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+function parseJsonContent(raw) {
+  if (typeof raw !== "string") throw new Error("The AI provider returned an empty response.");
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  try { return JSON.parse(cleaned); }
+  catch { throw new Error("The AI response was not valid project data."); }
+}
+
+async function callOpenAICompatible({ name, url, key, model, prompt, projectType, repair }) {
+  const user = repair
+    ? `Your previous response did not contain a usable index.html. Correct it now. Return a complete project with path exactly "index.html". Obey all mobile-first responsive, working interaction, accessibility and motion requirements. Project type: ${projectType}. Brief: ${prompt}`
+    : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the project files now.`;
+  const response = await fetch(url, {
     method: "POST",
-    headers: {
-      "Authorization": `Bearer ${process.env.GROQ_API_KEY}`,
-      "Content-Type": "application/json"
-    },
+    headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+      model,
       temperature: 0.2,
       max_tokens: 7000,
       response_format: { type: "json_object" },
       messages: [{ role: "system", content: system }, { role: "user", content: user }]
-    })
+    }),
+    signal: AbortSignal.timeout(90000)
   });
-
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload?.error?.message || "The AI provider could not complete this request.");
-    error.status = response.status === 429 ? 429 : 502;
+    const error = new Error(payload?.error?.message || `${name} request failed (${response.status}).`);
+    error.status = response.status;
     throw error;
   }
   const raw = payload?.choices?.[0]?.message?.content;
-  if (typeof raw !== "string") throw new Error("The AI provider returned an empty response.");
-  let generated;
-  try {
-    generated = JSON.parse(raw);
-  } catch {
-    throw new Error("The AI response was not valid project data.");
+  return parseJsonContent(raw);
+}
+
+async function callGemini(prompt, projectType, repair) {
+  const user = repair
+    ? `Your previous response did not contain a usable index.html. Correct it. Return complete project JSON with index.html, styles.css and app.js. Project type: ${projectType}. Brief: ${prompt}`
+    : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the complete project files now.`;
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system + " Output only valid JSON. Do not use markdown fences." }] },
+      contents: [{ role: "user", parts: [{ text: user }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 8192, responseMimeType: "application/json" }
+    }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload?.error?.message || `Google Gemini request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
   }
-  return { generated, files: normalizeFiles(generated.files) };
+  const raw = payload?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
+  return parseJsonContent(raw);
+}
+
+async function requestGeneration(prompt, projectType, repair = false) {
+  const providers = [];
+  if (process.env.GEMINI_API_KEY) providers.push({
+    name: "Google Gemini",
+    run: () => callGemini(prompt, projectType, repair)
+  });
+  if (process.env.GROQ_API_KEY) providers.push({
+    name: "Groq",
+    run: () => callOpenAICompatible({
+      name: "Groq",
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      key: process.env.GROQ_API_KEY,
+      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+      prompt, projectType, repair
+    })
+  });
+  if (process.env.OPENROUTER_API_KEY) providers.push({
+    name: "OpenRouter free models",
+    run: () => callOpenAICompatible({
+      name: "OpenRouter",
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      key: process.env.OPENROUTER_API_KEY,
+      model: process.env.OPENROUTER_MODEL || "openrouter/free",
+      prompt, projectType, repair
+    })
+  });
+  if (!providers.length) throw new Error("No AI API keys are configured. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY in Render.");
+
+  const failures = [];
+  for (const provider of providers) {
+    try {
+      const generated = await provider.run();
+      console.log(`AI generation succeeded using ${provider.name}.`);
+      return { generated, files: normalizeFiles(generated.files), provider: provider.name };
+    } catch (error) {
+      console.warn(`${provider.name} failed:`, error?.message || error);
+      failures.push(`${provider.name}: ${error?.message || "unavailable"}`);
+      // Try the next configured provider for rate limits, temporary outages,
+      // malformed responses and provider-side errors.
+    }
+  }
+  const error = new Error("All configured AI providers are currently unavailable. " + failures.join(" | "));
+  error.status = 503;
+  throw error;
 }
 
 app.post("/api/generate", generationLimit, async (req, res) => {
@@ -107,8 +185,8 @@ app.post("/api/generate", generationLimit, async (req, res) => {
   if (typeof projectType !== "string" || projectType.length > 40) {
     return res.status(400).json({ error: "Invalid project type." });
   }
-  if (!process.env.GROQ_API_KEY) {
-    return res.status(503).json({ error: "The generation service is not configured yet. Add GROQ_API_KEY to the Render environment variables." });
+  if (!configuredProviders().length) {
+    return res.status(503).json({ error: "No AI API keys are configured. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY in Render." });
   }
 
   try {
@@ -120,19 +198,17 @@ app.post("/api/generate", generationLimit, async (req, res) => {
     if (!result.files.some((file) => file.path.toLowerCase() === "index.html")) {
       return res.status(502).json({ error: "The AI could not produce a complete HTML entry file. Please make the project description shorter and try again." });
     }
-
-    const { generated, files } = result;
+    const { generated, files, provider } = result;
     res.json({
       projectName: typeof generated.projectName === "string" ? generated.projectName.slice(0, 80) : "New project",
       summary: typeof generated.summary === "string" ? generated.summary.slice(0, 500) : "Generated project files are ready.",
-      files
+      files,
+      provider
     });
   } catch (error) {
     console.error("Generation request failed:", error?.message || error);
-    res.status(error.status || 502).json({
-      error: error.status === 429
-        ? "The AI provider is busy or its usage limit was reached. Please wait and try again."
-        : error.message || "Could not reach the generation service. Please try again shortly."
+    res.status(error.status || 503).json({
+      error: error.message || "All AI providers are busy. Please try again shortly."
     });
   }
 });
