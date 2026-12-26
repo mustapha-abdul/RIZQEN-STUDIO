@@ -11,7 +11,8 @@ const starterJs="const menu=document.getElementById('menu-toggle');const nav=doc
 const initialFiles=[{path:"index.html",content:starter},{path:"styles.css",content:starterCss},{path:"app.js",content:starterJs}];
 function App(){
  const[files,setFiles]=useState(initialFiles),[project,setProject]=useState("Untitled Site"),[prompt,setPrompt]=useState("A premium modern website for a technology company with a clear hero, services, testimonials and contact form."),[projectType,setProjectType]=useState("Website"),[device,setDevice]=useState("desktop"),[active,setActive]=useState("AI Prompt"),[dark,setDark]=useState(false),[companion,setCompanion]=useState(true),[menu,setMenu]=useState(false),[generating,setGenerating]=useState(false),[toast,setToast]=useState(""),[provider,setProvider]=useState(""),[progress,setProgress]=useState("Ready to create"),[pageNames,setPageNames]=useState(["Home"]),[activePage,setActivePage]=useState(0),[codeTab,setCodeTab]=useState("index.html"),[accent,setAccent]=useState("#315fd5"),[history,setHistory]=useState([]),[future,setFuture]=useState([]),[assets,setAssets]=useState([]),[projectNameInput,setProjectNameInput]=useState("Untitled Site");
- const timer=useRef(null),uploadRef=useRef(null),previewRef=useRef(null);\n const[previewRefresh,setPreviewRefresh]=useState(0);
+ const timer=useRef(null),uploadRef=useRef(null),previewRef=useRef(null);
+ const[previewRefresh,setPreviewRefresh]=useState(0);
  const notify=m=>{setToast(m);clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(""),3200)};
  const activeHtmlPath=activePage===0?"index.html":(pageNames[activePage]||"").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".html";
  const htmlFile=files.find(f=>f.path===activeHtmlPath)||files.find(f=>f.path==="index.html")||files.find(f=>f.path.endsWith(".html"));
