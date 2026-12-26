@@ -257,7 +257,7 @@ function addRelatedImages(files, images) {
   if (!images?.length) return files;
   const pages = files.filter((file) => file.path.toLowerCase().endsWith(".html"));
   const allMarkup = pages.map((file) => file.content).join("\n");
-  const existingImageCount = (allMarkup.match(/<img\\b/gi) || []).length;
+  const existingImageCount = (allMarkup.match(/<img\b/gi) || []).length;
   if (existingImageCount >= 2) return files;
   const index = pages.find((file) => file.path.toLowerCase() === "index.html") || pages[0];
   if (!index) return files;
@@ -268,9 +268,9 @@ function addRelatedImages(files, images) {
     ' · <a href="' + escapeHtml(item.source) + '" target="_blank" rel="noopener noreferrer">Source</a></small></figcaption></figure>'
   ).join("");
   const gallery = '<section class="rz-related-gallery" aria-label="Related photography"><div class="rz-gallery-heading"><p>INSPIRATION</p><h2>Explore the details</h2></div><div class="rz-gallery-grid">' + cards + '</div></section>';
-  const insertion = index.content.search(/<\\/main>/i);
+  const insertion = index.content.search(/<\/main>/i);
   if (insertion >= 0) index.content = index.content.slice(0,insertion) + gallery + index.content.slice(insertion);
-  else index.content = index.content.replace(/<\\/body>/i, gallery + "</body>");
+  else index.content = index.content.replace(/<\/body>/i, gallery + "</body>");
   const css = files.find((file) => file.path.toLowerCase() === "styles.css");
   if (css) css.content += "\n.rz-related-gallery{padding:clamp(3rem,7vw,6rem) max(5vw,calc((100% - 1200px)/2));background:#f5f6f8;color:#172033}.rz-gallery-heading{margin-bottom:2rem}.rz-gallery-heading p{font-size:.75rem;letter-spacing:.16em;font-weight:700;color:#68758b}.rz-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1.25rem}.rz-gallery-grid figure{margin:0;overflow:hidden;border-radius:14px;background:white;box-shadow:0 12px 35px #10182812}.rz-gallery-grid img{display:block;width:100%;height:230px;object-fit:cover}.rz-gallery-grid figcaption{padding:1rem;font-size:.9rem}.rz-gallery-grid small{display:block;margin-top:.5rem;font-size:.72rem;line-height:1.5;color:#64748b}.rz-gallery-grid a{color:inherit}@media(prefers-reduced-motion:no-preference){.rz-gallery-grid figure{transition:transform .3s ease,box-shadow .3s ease}.rz-gallery-grid figure:hover{transform:translateY(-5px);box-shadow:0 18px 40px #10182820}}";
   return files;
@@ -306,8 +306,8 @@ async function requestGeneration(prompt, projectType, repair = false) {
 
   const relatedImages = await searchRelatedImages(prompt);
   const imageBrief = relatedImages.length
-    ? "\\n\\nREAL, RELEVANT IMAGE SEARCH RESULTS (use these direct image URLs in the actual page, not as text):\\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Subject: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\\n") + "\\nPlace the most relevant images naturally in the hero and content sections. Keep image credits/source links accessible."
-    : "\\n\\nIMAGE SEARCH NOTE: Live free image search returned no results. Use relevant stable image CDN URLs and do not render broken image placeholders.";
+    ? "\n\nREAL, RELEVANT IMAGE SEARCH RESULTS (use these direct image URLs in the actual page, not as text):\\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Subject: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\n") + "\nPlace the most relevant images naturally in the hero and content sections. Keep image credits/source links accessible."
+    : "\n\nIMAGE SEARCH NOTE: Live free image search returned no results. Use relevant stable image CDN URLs and do not render broken image placeholders.";
   const enrichedPrompt = prompt + imageBrief;
   const failures = [];
   for (const provider of providers) {
