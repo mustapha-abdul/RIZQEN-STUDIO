@@ -68,24 +68,53 @@ function App() {
   const [projectName, setProjectName] = useState("Untitled project");
   const [editPrompt, setEditPrompt] = useState("");
   const [history, setHistory] = useState([]);
+  const [generatedFiles, setGeneratedFiles] = useState([]);
+  const [generating, setGenerating] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const [codeTab, setCodeTab] = useState("index.html");
   const [isEditing, setIsEditing] = useState(false);
 
   const notify = (message) => { setToast(message); window.clearTimeout(notify.timer); notify.timer = window.setTimeout(() => setToast(""), 2600); };
-  const generate = (text = prompt, type = "Web app") => {
+  const generate = async (text = prompt, type = "Web app") => {
     if (!text.trim()) { notify("Describe your idea first."); return; }
-    setHistory((h) => project ? [...h, project] : h);
-    const next = makeProject(text, type);
-    setProject(next);
-    setProjectName(next.title);
-    setPrompt(text);
-    setActive("Workspace");
-    setShowTemplates(false);
-    notify("Your first preview is ready.");
+    if (generating) return;
+    setGenerating(true);
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: text, projectType: type })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Project generation failed.");
+      setHistory((h) => project ? [...h, project] : h);
+      const next = makeProject(text, type);
+      next.title = result.projectName || next.title;
+      next.subtitle = result.summary || next.subtitle;
+      setProject(next);
+      setProjectName(next.title);
+      setGeneratedFiles(result.files || []);
+      setPrompt(text);
+      setActive("Workspace");
+      setShowTemplates(false);
+      setShowCode(true);
+      notify("AI-generated source files are ready.");
+    } catch (error) {
+      notify(error.message || "Could not generate your project.");
+    } finally {
+      setGenerating(false);
+    }
   };
   const exportHtml = () => {
     if (!project) { notify("Create a project before exporting."); return; }
+    const generatedHtml = generatedFiles.find((file) => file.path === "index.html")?.content;
+    if (generatedHtml) {
+      const blob = new Blob([generatedHtml], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = "index.html"; a.click(); URL.revokeObjectURL(url);
+      notify("Generated HTML exported.");
+      return;
+    }
     const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${project.title}</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#172033;font:15px Arial,sans-serif}.nav{padding:22px 6%;background:white;display:flex;justify-content:space-between;border-bottom:1px solid #e8ebf2}.brand{font-weight:bold}.main{max-width:1080px;margin:55px auto;padding:0 24px}h1{font-size:38px;margin:8px 0}p{color:#718096}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:35px}.card{background:white;border:1px solid #e7eaf1;border-radius:16px;padding:24px}.card strong{display:block;font-size:28px;margin:14px 0}.up{color:#159b70}@media(max-width:650px){.stats{grid-template-columns:1fr}.main{margin:30px auto}}</style></head><body><header class="nav"><span class="brand">${project.title}</span><span>Overview　 Activity　 Settings</span></header><main class="main"><small>WORKSPACE / OVERVIEW</small><h1>${project.title}</h1><p>${project.subtitle}</p><div class="stats">${project.cards.map(c=>`<article class="card"><span>${c[0]}</span><strong>${c[1]}</strong><span class="up">${c[2]} this month</span></article>`).join("")}</div></main></body></html>`;
     const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);
@@ -102,7 +131,11 @@ function App() {
     notify("Instruction applied to this local preview.");
   };
   const navItems = [{name:"Create",icon:Plus},{name:"Workspace",icon:Layers3},{name:"Templates",icon:Folder}];
-  const snippets = useMemo(() => project ? { "index.html": `<!-- ${project.title} · generated preview -->\n<header>\n  <h1>${project.title}</h1>\n  <p>${project.subtitle}</p>\n</header>\n<section class="stats">\n  <!-- dashboard cards -->\n</section>`, "styles.css": `:root {\n  --brand: #6688ff;\n  --surface: #ffffff;\n  --text: #172033;\n}\n\n.mock-site {\n  font-family: 'DM Sans', sans-serif;\n  background: #f4f6fb;\n}` } : {}, [project]);
+  const snippets = useMemo(() => project
+    ? generatedFiles.length
+      ? Object.fromEntries(generatedFiles.map((file) => [file.path, file.content]))
+      : { "index.html": `<!-- ${project.title} · local preview -->\n<header>\n  <h1>${project.title}</h1>\n  <p>${project.subtitle}</p>\n</header>\n<section class="stats">\n  <!-- dashboard cards -->\n</section>`, "styles.css": `:root {\n  --brand: #6688ff;\n  --surface: #ffffff;\n  --text: #172033;\n}` }
+    : {}, [project, generatedFiles]);
   return <div className="app">
     <aside className={"sidebar " + (mobileMenu ? "open" : "")}>
       <div className="brand-row"><div className="brand-symbol">R</div><div><b>RIZQEN<span> STUDIO</span></b><small>BUILD ENVIRONMENT</small></div><button className="mobile-close" onClick={()=>setMobileMenu(false)}><X size={17}/></button></div>
@@ -117,8 +150,8 @@ function App() {
     <main className="main-area">
       <header className="topbar"><div className="top-left"><button className="mobile-menu" onClick={()=>setMobileMenu(true)}><Menu size={19}/></button><div className="breadcrumbs"><span>RIZQEN STUDIO</span><ChevronRight size={13}/><b>{active}</b></div></div><div className="top-actions"><span className="status-pill"><i/> All systems normal</span><button className="help-btn" onClick={()=>notify("Help centre is coming soon.")}>Help</button><div className="top-avatar">M</div></div></header>
       {active==="Templates"||showTemplates?<section className="templates-page"><div className="page-kicker"><Sparkles size={14}/> START WITH A FOUNDATION</div><h1>Start with a template.</h1><p className="page-sub">Choose a starting point. Make it yours from there.</p><div className="template-grid">{starters.map(t=><button className="template-card" key={t.name} onClick={()=>generate("Create a "+t.name.toLowerCase()+". "+t.desc,t.type)}><div className={"template-icon "+t.color}><t.icon size={21}/></div><div className="template-meta">{t.type}<ArrowUpRight size={14}/></div><h3>{t.name}</h3><p>{t.desc}</p><span className="template-cta">Use template <ArrowRight size={14}/></span></button>)}</div></section>
-      :active==="Workspace"&&project?<section className="workspace-page"><div className="workspace-heading"><div><div className="page-kicker"><span className="live-dot"/> PROJECT WORKSPACE</div><input className="project-title-input" value={projectName} onChange={e=>{setProjectName(e.target.value);setProject({...project,title:e.target.value});}}/><p className="page-sub">Your project canvas. Keep shaping the idea.</p></div><div className="heading-actions"><button className="secondary-btn" onClick={()=>setShowCode(!showCode)}><Code2 size={15}/> {showCode?"Hide code":"View code"}</button><button className="primary-btn" onClick={exportHtml}><Download size={15}/> Export HTML</button></div></div><div className={"workspace-grid "+(showCode?"with-code":"")}><div className="canvas-column"><div className="canvas-top"><div><span className="canvas-label">LIVE PREVIEW</span><span className="canvas-state"><i/> Local preview</span></div><button className="icon-btn" onClick={()=>notify("Preview refreshed.")}><ArrowDown size={15}/></button></div><Preview project={project} onEdit={()=>setActive("Create")}/></div>{showCode&&<aside className="code-panel"><div className="code-head"><span><Braces size={14}/> SOURCE FILES</span><button onClick={()=>setShowCode(false)}><X size={15}/></button></div><div className="code-tabs">{Object.keys(snippets).map(s=><button className={codeTab===s?"selected":""} onClick={()=>setCodeTab(s)} key={s}>{s}</button>)}</div><pre><code>{snippets[codeTab]||""}</code></pre><button className="copy-code" onClick={()=>{navigator.clipboard?.writeText(snippets[codeTab]||"");notify("Code copied.");}}><Copy size={13}/> Copy code</button></aside>}</div><div className="instruction-bar"><div className="instruction-icon"><WandSparkles size={17}/></div><div className="instruction-copy"><b>Refine your project</b><small>Try an instruction like “Change the title to Acme Studio”</small></div><div className="instruction-input"><input value={editPrompt} onChange={e=>setEditPrompt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&applyInstruction()} placeholder="Tell Studio what to change..."/><button onClick={applyInstruction}><Send size={15}/></button></div></div><div className="workspace-note"><Sparkles size={13}/> This first release creates a local starter preview. Live AI generation, backend creation and deployment will be connected in upcoming releases.</div></section>
-      :<section className="create-page"><div className="hero-copy"><div className="page-kicker"><span className="kicker-line"/> THE SOFTWARE CREATION STUDIO</div><h1>Ideas deserve<br/><span>a place to become real.</span></h1><p>Describe what you want to build. Shape it visually. Make it yours.<br className="desktop-break"/> One studio for the software you imagine.</p></div><div className="prompt-card"><div className="prompt-head"><div className="prompt-icon"><Sparkles size={17}/></div><div><b>What are we building today?</b><small>Start with a description. You can refine it as you go.</small></div><span className="prompt-beta">EARLY ACCESS</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="A clean project management dashboard for a creative team, with tasks, deadlines, team members and a weekly overview..." onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==="Enter")generate();}}/><div className="prompt-bottom"><div className="prompt-tools"><button onClick={()=>setShowTemplates(true)}><Layers3 size={14}/> Templates</button><span className="tool-divider"/><span><Globe2 size={13}/> Web app</span></div><button className="generate-btn" onClick={()=>generate()}><Sparkles size={15}/> Create preview <ArrowRight size={15}/></button></div></div><div className="suggestion-row"><span>TRY AN IDEA</span>{["A modern agency website","An inventory dashboard","A personal finance app"].map((s,i)=><button key={s} onClick={()=>setPrompt(s)}>{s}<ArrowUpRight size={12}/></button>)}</div><div className="capabilities"><div className="capability"><div className="cap-icon"><WandSparkles size={17}/></div><div><b>Start with a prompt</b><small>Turn a rough idea into a first layout.</small></div></div><div className="capability"><div className="cap-icon"><MousePointerIcon/></div><div><b>Shape it visually</b><small>Preview and refine your direction.</small></div></div><div className="capability"><div className="cap-icon"><Code2 size={17}/></div><div><b>Take your code</b><small>Export a standalone HTML starter.</small></div></div></div><div className="coming-strip"><div className="coming-symbol"><Rocket size={17}/></div><div><b>A bigger canvas is taking shape.</b><span>Backend generation · Mobile apps · Desktop apps · One-click deployment</span></div><span className="coming-tag">ON THE ROADMAP</span></div></section>}
+      :active==="Workspace"&&project?<section className="workspace-page"><div className="workspace-heading"><div><div className="page-kicker"><span className="live-dot"/> PROJECT WORKSPACE</div><input className="project-title-input" value={projectName} onChange={e=>{setProjectName(e.target.value);setProject({...project,title:e.target.value});}}/><p className="page-sub">Your project canvas. Keep shaping the idea.</p></div><div className="heading-actions"><button className="secondary-btn" onClick={()=>setShowCode(!showCode)}><Code2 size={15}/> {showCode?"Hide code":"View code"}</button><button className="primary-btn" onClick={exportHtml}><Download size={15}/> Export HTML</button></div></div><div className={"workspace-grid "+(showCode?"with-code":"")}><div className="canvas-column"><div className="canvas-top"><div><span className="canvas-label">LIVE PREVIEW</span><span className="canvas-state"><i/> Local preview</span></div><button className="icon-btn" onClick={()=>notify("Preview refreshed.")}><ArrowDown size={15}/></button></div><Preview project={project} onEdit={()=>setActive("Create")}/></div>{showCode&&<aside className="code-panel"><div className="code-head"><span><Braces size={14}/> SOURCE FILES</span><button onClick={()=>setShowCode(false)}><X size={15}/></button></div><div className="code-tabs">{Object.keys(snippets).map(s=><button className={codeTab===s?"selected":""} onClick={()=>setCodeTab(s)} key={s}>{s}</button>)}</div><pre><code>{snippets[codeTab]||""}</code></pre><button className="copy-code" onClick={()=>{navigator.clipboard?.writeText(snippets[codeTab]||"");notify("Code copied.");}}><Copy size={13}/> Copy code</button></aside>}</div><div className="instruction-bar"><div className="instruction-icon"><WandSparkles size={17}/></div><div className="instruction-copy"><b>Refine your project</b><small>Try an instruction like “Change the title to Acme Studio”</small></div><div className="instruction-input"><input value={editPrompt} onChange={e=>setEditPrompt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&applyInstruction()} placeholder="Tell Studio what to change..."/><button onClick={applyInstruction}><Send size={15}/></button></div></div><div className="workspace-note"><Sparkles size={13}/> AI source generation is connected. The canvas is still a starter preview; generated source files are available in View code. Backend provisioning, secure build previews and one-click deployment are not enabled yet.</div></section>
+      :<section className="create-page"><div className="hero-copy"><div className="page-kicker"><span className="kicker-line"/> THE SOFTWARE CREATION STUDIO</div><h1>Ideas deserve<br/><span>a place to become real.</span></h1><p>Describe what you want to build. Shape it visually. Make it yours.<br className="desktop-break"/> One studio for the software you imagine.</p></div><div className="prompt-card"><div className="prompt-head"><div className="prompt-icon"><Sparkles size={17}/></div><div><b>What are we building today?</b><small>Start with a description. You can refine it as you go.</small></div><span className="prompt-beta">EARLY ACCESS</span></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="A clean project management dashboard for a creative team, with tasks, deadlines, team members and a weekly overview..." onKeyDown={e=>{if((e.metaKey||e.ctrlKey)&&e.key==="Enter")generate();}}/><div className="prompt-bottom"><div className="prompt-tools"><button onClick={()=>setShowTemplates(true)}><Layers3 size={14}/> Templates</button><span className="tool-divider"/><span><Globe2 size={13}/> Web app</span></div><button className="generate-btn" onClick={()=>generate()} disabled={generating}><Sparkles size={15}/> {generating ? "Generating..." : "Generate with AI"} <ArrowRight size={15}/></button></div></div><div className="suggestion-row"><span>TRY AN IDEA</span>{["A modern agency website","An inventory dashboard","A personal finance app"].map((s,i)=><button key={s} onClick={()=>setPrompt(s)}>{s}<ArrowUpRight size={12}/></button>)}</div><div className="capabilities"><div className="capability"><div className="cap-icon"><WandSparkles size={17}/></div><div><b>Start with a prompt</b><small>Turn a rough idea into a first layout.</small></div></div><div className="capability"><div className="cap-icon"><MousePointerIcon/></div><div><b>Shape it visually</b><small>Preview and refine your direction.</small></div></div><div className="capability"><div className="cap-icon"><Code2 size={17}/></div><div><b>Take your code</b><small>Export a standalone HTML starter.</small></div></div></div><div className="coming-strip"><div className="coming-symbol"><Rocket size={17}/></div><div><b>A bigger canvas is taking shape.</b><span>Backend generation · Mobile apps · Desktop apps · One-click deployment</span></div><span className="coming-tag">ON THE ROADMAP</span></div></section>}
       <footer className="app-footer"><span>© 2026 RIZQEN INTERNATIONAL</span><span>RIZQEN STUDIO <i>·</i> EARLY BUILD 0.1</span></footer>
     </main>
     {toast&&<div className="toast"><Check size={15}/>{toast}</div>}
