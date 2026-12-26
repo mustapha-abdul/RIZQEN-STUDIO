@@ -1,7 +1,4 @@
-*.iml
-.gradle/
-.idea/
-local.properties
+node_modules
+dist
+.env
 .DS_Store
-/build/
-**/build/
