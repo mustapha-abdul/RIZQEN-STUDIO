@@ -1,46 +1,61 @@
 # RIZQEN STUDIO
 
-**A product of RIZQEN INTERNATIONAL.**
+**A product of RIZQEN INTERNATIONAL.**  
+*From imagination to working software.*
 
-RIZQEN STUDIO is being built as a software creation environment: start from an idea, shape an interface, inspect the source and grow toward complete applications.
+RIZQEN STUDIO is a browser-based workspace for generating, editing, previewing and exporting website projects.
 
-## First release (0.1)
+## Current capabilities
 
-This repository currently contains the first web-based interface prototype:
-- Prompt-led project creation with starter previews
-- Starter templates for dashboards, business websites and mobile concepts
-- Responsive desktop, tablet and mobile preview modes
-- Editable project title and simple local instruction refinements
-- Source snippet inspection and standalone HTML export
-
-## Important scope note
-
-This is an early frontend prototype. The preview is generated locally from starter layouts; it is **not yet connected to a hosted AI model**, a production code-generation engine, a backend/database provisioner, authentication, or deployment infrastructure. Do not use the sample dashboard figures as real business data.
+- Prompt-based AI project generation through configured Gemini, Groq and OpenRouter providers.
+- Website and full-stack web-app generation modes.
+- Live HTML preview with desktop, tablet and mobile viewport sizes.
+- Source editor for HTML, CSS and JavaScript.
+- Multiple HTML pages within a project.
+- Component insertion, section visibility controls and theme accent editing.
+- Image and asset uploads included in project ZIP exports.
+- Undo and redo for source edits.
+- ZIP export containing generated source files.
+- Browser-local project persistence.
 
 ## Run locally
 
-Requirements: Node.js 18+
+Requirements: Node.js 20 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Create a production build:
+Production build:
 
 ```bash
 npm run build
-npm run preview
+npm start
 ```
 
-## Roadmap
+## AI provider configuration
 
-1. Structured project generation and editable component tree
-2. Real AI-assisted generation and instruction editing
-3. Visual click-to-edit controls and undo/redo
-4. Backend, database, API and authentication generation
-5. Secure build/test environments and one-click deployment
-6. Android/iOS and desktop project targets
+Set at least one provider key in the server environment. Never put provider keys in frontend code or commit them to Git.
+
+- `GEMINI_API_KEY` (optional `GEMINI_MODEL`, defaults to `gemini-3.5-flash-lite`)
+- `GROQ_API_KEY` (optional `GROQ_MODEL`, defaults to `openai/gpt-oss-120b`)
+- `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`, defaults to `openrouter/free`)
+
+`AI_PROVIDER_TIMEOUT_MS` controls the timeout per provider (default 45,000 ms). Free provider quotas and availability are controlled by those providers and are not unlimited.
+
+## Important publishing and backend notes
+
+- Export creates a ZIP of the generated source project. The Publish action currently prepares that ZIP and opens Netlify Drop, where the owner must upload it and complete publishing. It is not yet a one-click managed hosting service.
+- Full-stack mode generates backend, API, database and setup source files for download. RIZQEN STUDIO does not execute arbitrary generated backend code, provision its database, or host that backend yet.
+- The editor stores projects in the current browser's local storage. It does not yet provide user accounts, cloud project sync, collaboration or shareable project workspaces.
+- Generated websites are AI-produced source code. Review and test forms, payments, authentication, external integrations, accessibility and security before using them in production. A generated demo form does not automatically deliver messages to an inbox.
+
+## Security
+
+- AI provider credentials remain on the server.
+- Generated previews run in a sandboxed iframe.
+- Do not upload confidential customer data or production credentials into prompts or project assets.
 
 ## Brand
 
