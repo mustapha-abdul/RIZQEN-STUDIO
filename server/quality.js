@@ -10,6 +10,8 @@ function resolveLocalPage(fromPath, href, available) {
   let target = raw.startsWith("/") ? raw.slice(1) : path.posix.join(path.posix.dirname(fromPath), raw);
   target = normalize(path.posix.normalize(target));
   if (!target || target === ".") target = "index.html";
+  const extension = path.posix.extname(target);
+  if (extension && ![".html", ".htm"].includes(extension)) return null;
   const candidates = [target];
   if (!path.posix.extname(target)) candidates.push(target + ".html", path.posix.join(target, "index.html"));
   return candidates.find((candidate) => available.has(candidate)) || { missing: candidates[0] };
