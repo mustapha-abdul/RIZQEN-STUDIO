@@ -87,11 +87,10 @@ async function callOpenAICompatible({ name, url, key, model, prompt, projectType
     body: JSON.stringify({
       model,
       temperature: 0.2,
-      max_tokens: 7000,
-      response_format: { type: "json_object" },
+      max_tokens: 10000,
       messages: [{ role: "system", content: system }, { role: "user", content: user }]
     }),
-    signal: AbortSignal.timeout(90000)
+    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 45000))
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
