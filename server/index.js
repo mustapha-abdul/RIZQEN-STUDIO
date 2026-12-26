@@ -49,16 +49,19 @@ function normalizeFiles(input) {
 async function requestGeneration(prompt, projectType, repair = false) {
   const system = [
     "You are the code-generation engine for RIZQEN STUDIO.",
-    "Create a polished, complete, responsive website or web app from the user's brief.",
+    "Act as a senior product designer and front-end engineer. Build a complete, professional, production-quality first version from the user's brief, not a generic template.",
     "Return one valid JSON object only, with projectName (string), summary (string), and files (array).",
-    "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document.",
-    "Also include styles.css and app.js when useful. All paths must be relative.",
+    "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document. Include styles.css and app.js.",
+    "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
+    "INTERACTION REQUIREMENTS: every visible button, link, tab, menu, form, search, filter, toggle and CTA must work. Implement real client-side behavior in app.js; forms must validate and show success/error feedback; menus must open/close; tabs must switch content; buttons must perform their labelled action. Never render dead buttons or href='#' placeholders.",
+    "MOTION REQUIREMENTS: add refined transitions for hover, focus, open/close and state changes; add subtle entrance/reveal animations using CSS keyframes and IntersectionObserver where appropriate; respect prefers-reduced-motion; avoid excessive motion.",
+    "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
     "Use plain HTML, CSS and browser JavaScript. Do not use remote libraries, CDNs, package scripts, secrets, external API keys, or executable backend code.",
-    "Do not claim forms, payments, authentication or external services are connected unless they truly are.",
-    "Maximum 6 files. Keep the implementation compact enough to fit the response limit. No markdown fences."
+    "Do not claim forms, payments, authentication or external services are connected unless they truly are. For unavailable backend actions, provide a clear honest demo interaction.",
+    "Maximum 6 files. Keep implementation concise enough to fit the response limit. No markdown fences."
   ].join(" ");
   const user = repair
-    ? `Your previous response did not contain a usable index.html. Correct it now. Return a complete project with path exactly "index.html". Project type: ${projectType}. Brief: ${prompt}`
+    ? `Your previous response did not contain a usable index.html. Correct it now. Return a complete project with path exactly "index.html". Also obey the mobile-first responsive, working interaction, accessibility and motion requirements. Project type: ${projectType}. Brief: ${prompt}`
     : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the project files now.`;
 
   const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
