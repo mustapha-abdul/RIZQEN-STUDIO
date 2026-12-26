@@ -254,15 +254,22 @@ async function searchRelatedImages(prompt) {
     if (!response.ok) throw new Error("Image search returned " + response.status);
     const payload = await response.json();
     const words = subject.terms.map((term) => term.toLowerCase());
+    const excludedBySubject = {
+      automotive: /\\b(shoe|shoes|sneaker|sneakers|footwear|house|houses|home|homes|building|apartment|fashion)\\b/i,
+      "real-estate": /\\b(car|cars|automobile|vehicle|shoe|shoes|sneaker|food|restaurant)\\b/i,
+      fashion: /\\b(car|cars|automobile|vehicle|house|houses|building|restaurant)\\b/i,
+      restaurant: /\\b(car|cars|automobile|vehicle|shoe|shoes|house|houses)\\b/i
+    };
     const results = Object.values(payload?.query?.pages || {}).map((page) => {
       const info = page.imageinfo?.[0];
       const meta = info?.extmetadata || {};
       const clean = (item) => String(item?.value || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
       const title = String(page.title || "").replace(/^File:/,"");
       const searchable = title.toLowerCase();
-      const score = words.reduce((total, word) => total + (searchable.includes(word) ? (word.length > 5 ? 3 : 1) : 0), 0);
+      const score = words.reduce((total, word) => total + (new RegExp("\\b" + word + "\\b", "i").test(searchable) ? (word.length > 5 ? 3 : 1) : 0), 0);
+      const excluded = excludedBySubject[subject.id]?.test(searchable) || false;
       return {
-        title, score, subject:subject.label,
+        title, score, excluded, subject:subject.label,
         url: info?.thumburl || info?.url || "",
         source: info?.descriptionurl || "",
         license: clean(meta.LicenseShortName) || "See source page",
@@ -271,7 +278,7 @@ async function searchRelatedImages(prompt) {
     });
     // Never use a result merely because it appeared in a broad search. Its filename/title
     // must independently confirm the requested industry or subject.
-    return results.filter((item) => item.url && item.source && item.score >= 1)
+    return results.filter((item) => item.url && item.source && item.score >= 1 && !item.excluded)
       .sort((x,y) => y.score - x.score).slice(0,5);
   } catch (error) {
     console.warn("Related image search unavailable:", error?.message || error);
