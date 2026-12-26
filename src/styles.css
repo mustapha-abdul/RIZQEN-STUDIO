@@ -125,3 +125,14 @@ html,body,#root{width:100%;min-height:100%;margin:0}
 .studio.dark .settings-group h4,.studio.dark .settings-summary b{color:#e8eef8}
 .studio.dark .settings-note{background:#26364d;color:#c5d1e2}
 .studio.dark .about-settings{background:#24344b}
+
+
+/* Visible generation feedback while the AI builds a project */
+.preview{position:relative}
+.generation-overlay{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:20px;background:rgba(14,25,43,.42);backdrop-filter:blur(3px)}
+.generation-card{width:min(420px,100%);padding:26px 24px;border:1px solid #dce5f4;border-radius:16px;background:#fff;box-shadow:0 22px 70px #0b183044;display:flex;flex-direction:column;align-items:center;text-align:center;gap:11px;color:#1c2b43}
+.generation-spinner{width:36px;height:36px;border:3px solid #e4eaf5;border-top-color:#4169d8;border-radius:50%;animation:studio-spin .85s linear infinite}
+.generation-card>b{font-size:16px}.generation-card>strong{font-size:12px;color:#315fd5}.generation-card>p{font-size:11px;line-height:1.65;color:#718096;margin:0}.generation-card>small{font-size:9px;color:#8793a5}.generation-track{height:5px;width:100%;overflow:hidden;border-radius:8px;background:#edf1f8}.generation-track i{display:block;width:38%;height:100%;border-radius:8px;background:linear-gradient(90deg,#315fd5,#77a4ff);animation:studio-progress 1.8s ease-in-out infinite alternate}
+@keyframes studio-spin{to{transform:rotate(360deg)}}@keyframes studio-progress{from{transform:translateX(-10%)}to{transform:translateX(180%)}}
+.studio.dark .generation-card{background:#202e43;border-color:#435671;color:#edf3fc}.studio.dark .generation-card>p,.studio.dark .generation-card>small{color:#aab8cb}
+@media(prefers-reduced-motion:reduce){.generation-spinner,.generation-track i{animation:none}}
