@@ -31,6 +31,35 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+
+function addMotionPolish(files) {
+  const css = files.find((file) => file.path.toLowerCase() === "styles.css");
+  if (css && !css.content.includes("RIZQEN STUDIO MOTION LAYER")) {
+    css.content += "\n\n/* RIZQEN STUDIO MOTION LAYER */\n" +
+      ":root{scroll-behavior:smooth}" +
+      "a,button,[role=button],input,select,textarea,.card,.service-card,.project-card,.gallery-item{transition:color .22s ease,background-color .22s ease,border-color .22s ease,box-shadow .28s ease,transform .28s cubic-bezier(.2,.75,.25,1),opacity .28s ease}" +
+      "button:hover,[role=button]:hover,.card:hover,.service-card:hover,.project-card:hover,.gallery-item:hover{transform:translateY(-3px)}" +
+      "img{transition:transform .6s cubic-bezier(.2,.75,.25,1)}.gallery-item:hover img,.image-card:hover img{transform:scale(1.035)}" +
+      "@keyframes rz-fade-up{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}" +
+      "@keyframes rz-soft-zoom{from{opacity:0;transform:scale(.975)}to{opacity:1;transform:scale(1)}}" +
+      "@media(prefers-reduced-motion:no-preference){body.rz-motion-ready .rz-reveal{opacity:0;transform:translateY(22px);transition:opacity .65s ease,transform .65s cubic-bezier(.2,.75,.25,1)}body.rz-motion-ready .rz-reveal.rz-visible{opacity:1;transform:none}.hero h1,.hero-title,.hero-content h1{animation:rz-fade-up .75s both}.hero p,.hero-subtitle{animation:rz-fade-up .75s .12s both}.hero .btn,.hero a.button,.hero-cta{animation:rz-fade-up .75s .22s both}.hero img,.hero-media{animation:rz-soft-zoom .9s .12s both}}" +
+      "@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}";
+  }
+  const js = files.find((file) => file.path.toLowerCase() === "app.js");
+  if (js && !js.content.includes("RIZQEN_STUDIO_MOTION_LAYER")) {
+    js.content += "\n\n/* RIZQEN_STUDIO_MOTION_LAYER */\n" +
+      "(function(){if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;" +
+      "const start=()=>{document.body.classList.add('rz-motion-ready');" +
+      "const els=document.querySelectorAll('main section,main article,.section,.service-card,.project-card,.feature-card,.gallery-item,.testimonial,.pricing-card');" +
+      "els.forEach(el=>el.classList.add('rz-reveal'));" +
+      "if(!('IntersectionObserver' in window)){els.forEach(el=>el.classList.add('rz-visible'));return;}" +
+      "const ob=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('rz-visible');ob.unobserve(e.target)}}),{threshold:.12,rootMargin:'0px 0px -35px 0px'});" +
+      "els.forEach(el=>ob.observe(el));};" +
+      "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();})();";
+  }
+  return files;
+}
+
 function normalizeFiles(input) {
   if (!Array.isArray(input)) return [];
   const seen = new Set();
@@ -218,7 +247,7 @@ async function requestGeneration(prompt, projectType, repair = false) {
     try {
       const generated = await provider.run();
       console.log(`AI generation succeeded using ${provider.name}.`);
-      return { generated, files: normalizeFiles(generated.files), provider: provider.name };
+      return { generated, files: addMotionPolish(normalizeFiles(generated.files)), provider: provider.name };
     } catch (error) {
       console.warn(`${provider.name} failed:`, error?.message || error);
       failures.push(`${provider.name}: ${error?.message || "unavailable"}`);
