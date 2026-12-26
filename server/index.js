@@ -384,8 +384,8 @@ app.post("/api/generate", async (req, res) => {
     let quality = validateGeneratedProject(result.files, { prompt: prompt.trim(), projectType });
     if (!quality.passed) {
       console.warn("Generated project failed quality checks; requesting one targeted repair:", quality.errors);
-      const repairBrief = prompt.trim() + "\\n\\nAUTOMATED QUALITY CHECK FAILURES:\\n- " + quality.errors.join("\\n- ") +
-        "\\nReturn the complete corrected project. Do not remove valid pages or files. Fix all missing pages and broken internal links.";
+      const repairBrief = prompt.trim() + "\n\nAUTOMATED QUALITY CHECK FAILURES:\n- " + quality.errors.join("\n- ") +
+        "\nReturn the complete corrected project. Do not remove valid pages or files. Fix all missing pages and broken internal links.";
       result = await requestGeneration(repairBrief, projectType, true);
       quality = validateGeneratedProject(result.files, { prompt: prompt.trim(), projectType });
     }
