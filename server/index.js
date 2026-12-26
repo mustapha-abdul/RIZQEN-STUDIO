@@ -38,9 +38,9 @@ function normalizeFiles(input) {
     .filter((file) => file && typeof file.path === "string" && typeof file.content === "string" && file.content.trim())
     .map((file) => {
       let filePath = file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/");
-      const lower = filePath.toLowerCase();
-      if (["style.css", "main.css", "theme.css"].includes(lower)) filePath = "styles.css";
-      if (["script.js", "main.js", "javascript.js"].includes(lower)) filePath = "app.js";
+      const lower = filePath.split("/").pop().toLowerCase();
+      if (["style.css", "main.css", "theme.css", "styles.css"].includes(lower)) filePath = "styles.css";
+      if (["script.js", "main.js", "javascript.js", "app.js"].includes(lower)) filePath = "app.js";
       return { path: filePath, content: file.content.slice(0, 60000) };
     })
     .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes("..") && !file.path.includes(":"))
@@ -54,12 +54,18 @@ function normalizeFiles(input) {
   if (!files.some((file) => file.path.toLowerCase() === "styles.css")) {
     files.push({ path: "styles.css", content: "*,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,Arial,sans-serif;line-height:1.6;color:#172033;background:#fff}img,video{max-width:100%;height:auto}a{color:inherit}button,input,textarea,select{font:inherit}:focus-visible{outline:3px solid #4f7cff;outline-offset:3px}@media(max-width:768px){.container,.wrapper,main{max-width:100%;padding-left:20px;padding-right:20px}nav{flex-wrap:wrap}}" });
   }
-  const htmlFile = files.find((file) => file.path.toLowerCase() === "index.html");
-  if (htmlFile && !/<link[^>]+href=["'][^"']+\.css["']/i.test(htmlFile.content)) {
-    htmlFile.content = htmlFile.content.replace(/<\/head>/i, '<link rel="stylesheet" href="styles.css"></head>');
+  if (!files.some((file) => file.path.toLowerCase() === "app.js")) {
+    files.push({ path: "app.js", content: "document.addEventListener('DOMContentLoaded',()=>{const toggle=document.querySelector('[data-menu-toggle],.menu-toggle,#menu-toggle');const nav=document.querySelector('[data-menu],.mobile-nav,#main-nav,nav');if(toggle&&nav)toggle.addEventListener('click',()=>{const open=nav.classList.toggle('is-open');toggle.setAttribute('aria-expanded',String(open));});document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{if(!form.checkValidity()){event.preventDefault();form.reportValidity();}}));});" });
   }
-  if (htmlFile && !/<script[^>]+src=["'][^"']+\.js["']/i.test(htmlFile.content)) {
-    htmlFile.content = htmlFile.content.replace(/<\/body>/i, '<script src="app.js"></script></body>');
+  for (const page of files.filter((file) => file.path.toLowerCase().endsWith(".html"))) {
+    page.content = page.content.replace(/(<link[^>]*href=["'])[^"']*(?:style|styles|main|theme)\.css(["'][^>]*>)/gi, '$1styles.css$2');
+    page.content = page.content.replace(/(<script[^>]*src=["'])[^"']*(?:script|main|app|javascript)\.js(["'][^>]*><\/script>)/gi, '$1app.js$2');
+    if (!/<link[^>]*styles\.css[^>]*>/i.test(page.content)) {
+      page.content = page.content.replace(/<\/head>/i, '<link rel="stylesheet" href="styles.css"></head>');
+    }
+    if (!/<script[^>]*app\.js[^>]*><\/script>/i.test(page.content)) {
+      page.content = page.content.replace(/<\/body>/i, '<script src="app.js"></script></body>');
+    }
   }
   return files;
 }
