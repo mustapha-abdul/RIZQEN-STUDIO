@@ -120,18 +120,50 @@ async function callGemini(prompt, projectType, repair) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system + " Output only valid JSON. Do not use markdown fences." }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 8192, responseMimeType: "application/json" }
+      generationConfig: {
+        maxOutputTokens: 16384,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            projectName: { type: "STRING" },
+            summary: { type: "STRING" },
+            files: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: {
+                  path: { type: "STRING" },
+                  content: { type: "STRING" }
+                },
+                required: ["path", "content"]
+              }
+            }
+          },
+          required: ["projectName", "summary", "files"]
+        }
+      }
     }),
-    signal: AbortSignal.timeout(90000)
+    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 45000))
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(payload?.error?.message || `Google Gemini request failed (${response.status}).`);
+    const message = payload?.error?.message || `Google Gemini request failed (${response.status}).`;
+    const error = new Error(message);
     error.status = response.status;
     throw error;
   }
-  const raw = payload?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("");
-  return parseJsonContent(raw);
+  const candidate = payload?.candidates?.[0];
+  const raw = candidate?.content?.parts?.map((part) => part.text || "").join("");
+  if (!raw) {
+    const reason = candidate?.finishReason || payload?.promptFeedback?.blockReason || "No candidate text returned";
+    throw new Error(`Gemini returned no project text (${reason}).`);
+  }
+  try {
+    return parseJsonContent(raw);
+  } catch (error) {
+    throw new Error(`Gemini response could not be parsed as project JSON: ${error.message}; finishReason=${candidate?.finishReason || "unknown"}.`);
+  }
 }
 
 async function requestGeneration(prompt, projectType, repair = false) {
