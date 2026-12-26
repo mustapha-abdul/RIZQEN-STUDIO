@@ -10,6 +10,8 @@ const root = path.resolve(__dirname, "..");
 const dist = path.join(root, "dist");
 
 app.disable("x-powered-by");
+// Render runs the app behind its own reverse proxy.
+app.set("trust proxy", 1);
 app.use(express.json({ limit: "32kb" }));
 
 const generationLimit = rateLimit({
@@ -23,6 +25,73 @@ const generationLimit = rateLimit({
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", service: "rizqen-studio", aiConfigured: Boolean(process.env.GROQ_API_KEY) });
 });
+
+function normalizeFiles(input) {
+  if (!Array.isArray(input)) return [];
+  const files = input
+    .filter((file) => file && typeof file.path === "string" && typeof file.content === "string")
+    .map((file) => ({
+      path: file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/"),
+      content: file.content.slice(0, 60000)
+    }))
+    .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes(".."))
+    .slice(0, 6);
+
+  // Models sometimes return ./index.html, pages/index.html or home.html.
+  // Promote the first safe HTML document to the required entry point.
+  if (!files.some((file) => file.path.toLowerCase() === "index.html")) {
+    const html = files.find((file) => file.path.toLowerCase().endsWith(".html"));
+    if (html) html.path = "index.html";
+  }
+  return files;
+}
+
+async function requestGeneration(prompt, projectType, repair = false) {
+  const system = [
+    "You are the code-generation engine for RIZQEN STUDIO.",
+    "Create a polished, complete, responsive website or web app from the user's brief.",
+    "Return one valid JSON object only, with projectName (string), summary (string), and files (array).",
+    "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document.",
+    "Also include styles.css and app.js when useful. All paths must be relative.",
+    "Use plain HTML, CSS and browser JavaScript. Do not use remote libraries, CDNs, package scripts, secrets, external API keys, or executable backend code.",
+    "Do not claim forms, payments, authentication or external services are connected unless they truly are.",
+    "Maximum 6 files. Keep the implementation compact enough to fit the response limit. No markdown fences."
+  ].join(" ");
+  const user = repair
+    ? `Your previous response did not contain a usable index.html. Correct it now. Return a complete project with path exactly "index.html". Project type: ${projectType}. Brief: ${prompt}`
+    : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the project files now.`;
+
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${process.env.GROQ_API_KEY}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+      temperature: 0.2,
+      max_tokens: 7000,
+      response_format: { type: "json_object" },
+      messages: [{ role: "system", content: system }, { role: "user", content: user }]
+    })
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload?.error?.message || "The AI provider could not complete this request.");
+    error.status = response.status === 429 ? 429 : 502;
+    throw error;
+  }
+  const raw = payload?.choices?.[0]?.message?.content;
+  if (typeof raw !== "string") throw new Error("The AI provider returned an empty response.");
+  let generated;
+  try {
+    generated = JSON.parse(raw);
+  } catch {
+    throw new Error("The AI response was not valid project data.");
+  }
+  return { generated, files: normalizeFiles(generated.files) };
+}
 
 app.post("/api/generate", generationLimit, async (req, res) => {
   const { prompt, projectType = "Web app" } = req.body ?? {};
@@ -40,70 +109,16 @@ app.post("/api/generate", generationLimit, async (req, res) => {
   }
 
   try {
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.GROQ_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-        temperature: 0.25,
-        max_tokens: 7000,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content: [
-              "You are the code-generation engine for RIZQEN STUDIO.",
-              "Generate a useful first version of the requested project as source files.",
-              "Return only a JSON object with keys: projectName (string), summary (string), files (array).",
-              "Each files item must have path (relative safe path) and content (string).",
-              "Create a polished responsive website or web app using plain HTML, CSS and browser JavaScript.",
-              "Include index.html and styles.css, and app.js when interaction is useful.",
-              "Do not include package scripts, server code, secrets, external API keys, or executable backend code.",
-              "Do not use remote libraries or CDNs. Keep all paths relative. Do not claim that generated forms or payments are connected to real services.",
-              "Keep output concise enough to fit the token budget. Maximum 6 files. No markdown fences."
-            ].join(" ")
-          },
-          {
-            role: "user",
-            content: `Project type: ${projectType}\nProject brief: ${prompt.trim()}\nGenerate the project files now.`
-          }
-        ]
-      })
-    });
-
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message = payload?.error?.message || "The AI provider could not complete this request.";
-      return res.status(response.status === 429 ? 429 : 502).json({ error: message });
+    let result = await requestGeneration(prompt.trim(), projectType);
+    if (!result.files.some((file) => file.path.toLowerCase() === "index.html")) {
+      console.warn("AI response omitted index.html; requesting one repair attempt.");
+      result = await requestGeneration(prompt.trim(), projectType, true);
+    }
+    if (!result.files.some((file) => file.path.toLowerCase() === "index.html")) {
+      return res.status(502).json({ error: "The AI could not produce a complete HTML entry file. Please make the project description shorter and try again." });
     }
 
-    const raw = payload?.choices?.[0]?.message?.content;
-    if (typeof raw !== "string") {
-      return res.status(502).json({ error: "The AI provider returned an empty response. Please try again." });
-    }
-
-    let generated;
-    try {
-      generated = JSON.parse(raw);
-    } catch {
-      return res.status(502).json({ error: "The AI response was not valid project data. Please try again." });
-    }
-
-    const files = Array.isArray(generated.files)
-      ? generated.files
-          .filter((file) => file && typeof file.path === "string" && typeof file.content === "string")
-          .filter((file) => !file.path.startsWith("/") && !file.path.split("/").includes(".."))
-          .slice(0, 6)
-          .map((file) => ({ path: file.path, content: file.content.slice(0, 60000) }))
-      : [];
-
-    if (!files.some((file) => file.path === "index.html")) {
-      return res.status(502).json({ error: "The generated project did not include an index.html file. Please try again." });
-    }
-
+    const { generated, files } = result;
     res.json({
       projectName: typeof generated.projectName === "string" ? generated.projectName.slice(0, 80) : "New project",
       summary: typeof generated.summary === "string" ? generated.summary.slice(0, 500) : "Generated project files are ready.",
@@ -111,7 +126,11 @@ app.post("/api/generate", generationLimit, async (req, res) => {
     });
   } catch (error) {
     console.error("Generation request failed:", error?.message || error);
-    res.status(502).json({ error: "Could not reach the generation service. Please try again shortly." });
+    res.status(error.status || 502).json({
+      error: error.status === 429
+        ? "The AI provider is busy or its usage limit was reached. Please wait and try again."
+        : error.message || "Could not reach the generation service. Please try again shortly."
+    });
   }
 });
 
