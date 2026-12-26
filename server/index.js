@@ -1,4 +1,5 @@
 import express from "express";
+import { validateGeneratedProject } from "./quality.js";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -74,7 +75,7 @@ function normalizeFiles(input) {
     })
     .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes("..") && !file.path.includes(":"))
     .filter((file) => { const key = file.path.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; })
-    .slice(0, 14);
+    .slice(0, 40);
 
   if (!files.some((file) => file.path.toLowerCase() === "index.html")) {
     const html = files.find((file) => file.path.toLowerCase().endsWith(".html"));
@@ -115,7 +116,7 @@ const system = [
   "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
   "For Website projects, use plain HTML, CSS and browser JavaScript. For Full-stack web app projects, generate a complete separated frontend and backend project: include frontend files, server/index.js (Node.js + Express), package.json with required dependencies and scripts, .env.example containing placeholder variable names only, and README.md with setup/run instructions. Generate REST API routes, input validation, consistent error handling, secure password hashing if authentication is requested, role-based authorization where needed, and database schema/migrations using a sensible database choice. Use parameterized queries/ORM patterns, never concatenate untrusted SQL. Never hardcode secrets, credentials or production URLs. Include a health endpoint and clear API documentation. Backend source is downloadable project code and must not be executed by RIZQEN STUDIO preview server.",
   "Do not claim forms, payments, authentication or external services are connected unless they truly are. For unavailable backend actions, provide a clear honest demo interaction.",
-  "For Website projects return up to 10 files. For Full-stack web app projects return up to 14 files. Include all essential backend source, package.json, .env.example and README.md. Keep each file concise but complete. No markdown fences."
+  "For Website projects return up to 24 files. For Full-stack web app projects return up to 40 files. Do not omit requested pages or essential backend source to meet an arbitrary small file cap. Include package.json, .env.example and README.md for full-stack projects. Keep each file concise but complete. No markdown fences."
 ].join(" ") + "\n\nMANDATORY FRONTEND DESIGN SKILL:\n" + frontendSkill;
 
 function parseJsonContent(raw) {
@@ -134,7 +135,7 @@ function parseJsonContent(raw) {
 
 async function callOpenAICompatible({ name, url, key, model, prompt, projectType, repair }) {
   const user = repair
-    ? `Your previous response did not contain a usable index.html. Correct it now. Return a complete project with path exactly "index.html". Obey all mobile-first responsive, working interaction, accessibility and motion requirements. Project type: ${projectType}. Brief: ${prompt}`
+    ? `Your previous project failed automated quality checks. Repair the project and return the complete corrected files array. Preserve all valid existing files and paths. Fix every issue listed in the brief. Project type: ${projectType}. Repair brief and diagnostics: ${prompt}`
     : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the project files now.`;
   const response = await fetch(url, {
     method: "POST",
@@ -159,7 +160,7 @@ async function callOpenAICompatible({ name, url, key, model, prompt, projectType
 
 async function callGemini(prompt, projectType, repair) {
   const user = repair
-    ? `Your previous response did not contain a usable index.html. Correct it. Return complete project JSON with index.html, styles.css and app.js. Project type: ${projectType}. Brief: ${prompt}`
+    ? `Your previous project failed automated quality checks. Repair it and return the complete corrected project JSON, preserving valid files and paths. Fix every issue listed in the brief. Project type: ${projectType}. Repair brief and diagnostics: ${prompt}`
     : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the complete project files now.`;
   const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`, {
@@ -380,19 +381,27 @@ app.post("/api/generate", async (req, res) => {
 
   try {
     let result = await requestGeneration(prompt.trim(), projectType);
-    if (!result.files.some((file) => file.path.toLowerCase() === "index.html") || !result.files.some((file) => file.path.toLowerCase() === "styles.css")) {
-      console.warn("AI response omitted index.html; requesting one repair attempt.");
-      result = await requestGeneration(prompt.trim(), projectType, true);
+    let quality = validateGeneratedProject(result.files, { prompt: prompt.trim(), projectType });
+    if (!quality.passed) {
+      console.warn("Generated project failed quality checks; requesting one targeted repair:", quality.errors);
+      const repairBrief = prompt.trim() + "\\n\\nAUTOMATED QUALITY CHECK FAILURES:\\n- " + quality.errors.join("\\n- ") +
+        "\\nReturn the complete corrected project. Do not remove valid pages or files. Fix all missing pages and broken internal links.";
+      result = await requestGeneration(repairBrief, projectType, true);
+      quality = validateGeneratedProject(result.files, { prompt: prompt.trim(), projectType });
     }
-    if (!result.files.some((file) => file.path.toLowerCase() === "index.html") || !result.files.some((file) => file.path.toLowerCase() === "styles.css")) {
-      return res.status(502).json({ error: "The AI could not produce a complete HTML entry file. Please make the project description shorter and try again." });
+    if (!quality.passed) {
+      return res.status(502).json({
+        error: "The generated project still has issues after an automatic repair attempt. Please refine the brief and try again.",
+        quality
+      });
     }
     const { generated, files, provider } = result;
     res.json({
       projectName: typeof generated.projectName === "string" ? generated.projectName.slice(0, 80) : "New project",
       summary: typeof generated.summary === "string" ? generated.summary.slice(0, 500) : "Generated project files are ready.",
       files,
-      provider
+      provider,
+      quality
     });
   } catch (error) {
     console.error("Generation request failed:", error?.message || error);
