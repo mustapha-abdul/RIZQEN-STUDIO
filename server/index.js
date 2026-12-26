@@ -1,5 +1,6 @@
 import express from "express";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const app = express();
@@ -7,6 +8,7 @@ const PORT = Number(process.env.PORT || 3001);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const dist = path.join(root, "dist");
+const frontendSkill = readFileSync(path.join(root, "skills/frontend-design/SKILL.md"), "utf8");
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -34,10 +36,13 @@ function normalizeFiles(input) {
   const seen = new Set();
   const files = input
     .filter((file) => file && typeof file.path === "string" && typeof file.content === "string" && file.content.trim())
-    .map((file) => ({
-      path: file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/"),
-      content: file.content.slice(0, 60000)
-    }))
+    .map((file) => {
+      let filePath = file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/");
+      const lower = filePath.toLowerCase();
+      if (["style.css", "main.css", "theme.css"].includes(lower)) filePath = "styles.css";
+      if (["script.js", "main.js", "javascript.js"].includes(lower)) filePath = "app.js";
+      return { path: filePath, content: file.content.slice(0, 60000) };
+    })
     .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes("..") && !file.path.includes(":"))
     .filter((file) => { const key = file.path.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; })
     .slice(0, 14);
@@ -46,6 +51,16 @@ function normalizeFiles(input) {
     const html = files.find((file) => file.path.toLowerCase().endsWith(".html"));
     if (html) html.path = "index.html";
   }
+  if (!files.some((file) => file.path.toLowerCase() === "styles.css")) {
+    files.push({ path: "styles.css", content: "*,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,Arial,sans-serif;line-height:1.6;color:#172033;background:#fff}img,video{max-width:100%;height:auto}a{color:inherit}button,input,textarea,select{font:inherit}:focus-visible{outline:3px solid #4f7cff;outline-offset:3px}@media(max-width:768px){.container,.wrapper,main{max-width:100%;padding-left:20px;padding-right:20px}nav{flex-wrap:wrap}}" });
+  }
+  const htmlFile = files.find((file) => file.path.toLowerCase() === "index.html");
+  if (htmlFile && !/<link[^>]+href=["'][^"']+\.css["']/i.test(htmlFile.content)) {
+    htmlFile.content = htmlFile.content.replace(/<\/head>/i, '<link rel="stylesheet" href="styles.css"></head>');
+  }
+  if (htmlFile && !/<script[^>]+src=["'][^"']+\.js["']/i.test(htmlFile.content)) {
+    htmlFile.content = htmlFile.content.replace(/<\/body>/i, '<script src="app.js"></script></body>');
+  }
   return files;
 }
 
@@ -53,7 +68,7 @@ const system = [
   "You are the code-generation engine for RIZQEN STUDIO.",
   "Act as a senior product designer and front-end engineer. Build a complete, professional, production-quality first version from the user's brief, not a generic template.",
   "Return one valid JSON object only, with projectName (string), summary (string), and files (array). The user will specify either Website or Full-stack web app.",
-  "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document. Include styles.css and app.js.",
+  "The files array MUST contain index.html, styles.css and app.js as separate files. index.html must be a complete HTML document and MUST include <link rel=\"stylesheet\" href=\"styles.css\"> in its head and <script src=\"app.js\"></script> before body close. CSS must contain the actual full visual design, not a tiny placeholder. app.js must contain working interactions.",
   "WEBSITE SCOPE: Do not default to a single landing page. Unless the user explicitly asks for a one-page website, create a complete multi-page website appropriate to the brief. For a typical company/business website include at least: index.html (Home), about.html (About), services.html or products.html (Services/Products), and contact.html (Contact). Add pricing.html, portfolio.html, FAQ.html, blog.html, booking.html, dashboard.html or other pages when the brief requires them. Every page must have its own complete meaningful content, consistent shared navigation/footer, responsive design, and working links to the other pages. Do not create empty placeholder pages or put all page content into index.html. If the brief describes a web application, build its actual application screens and workflows rather than marketing-only pages.",
   "NAVIGATION AND PAGE FILES: Every internal navigation link must point to an actual generated HTML file using a relative path. The homepage must link to all major pages. Every secondary page must link back home and to the other relevant pages. Ensure each requested page is included in the files array with its own path and complete HTML. Keep styles.css and app.js shared and linked correctly from all pages.",
   "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
@@ -62,8 +77,8 @@ const system = [
   "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
   "For Website projects, use plain HTML, CSS and browser JavaScript. For Full-stack web app projects, generate a complete separated frontend and backend project: include frontend files, server/index.js (Node.js + Express), package.json with required dependencies and scripts, .env.example containing placeholder variable names only, and README.md with setup/run instructions. Generate REST API routes, input validation, consistent error handling, secure password hashing if authentication is requested, role-based authorization where needed, and database schema/migrations using a sensible database choice. Use parameterized queries/ORM patterns, never concatenate untrusted SQL. Never hardcode secrets, credentials or production URLs. Include a health endpoint and clear API documentation. Backend source is downloadable project code and must not be executed by RIZQEN STUDIO preview server.",
   "Do not claim forms, payments, authentication or external services are connected unless they truly are. For unavailable backend actions, provide a clear honest demo interaction.",
-  "For Website projects return up to 6 files. For Full-stack web app projects return up to 14 files. Include all essential backend source, package.json, .env.example and README.md. Keep each file concise but complete. No markdown fences."
-].join(" ");
+  "For Website projects return up to 10 files. For Full-stack web app projects return up to 14 files. Include all essential backend source, package.json, .env.example and README.md. Keep each file concise but complete. No markdown fences."
+].join(" ") + "\n\nMANDATORY FRONTEND DESIGN SKILL:\n" + frontendSkill;
 
 function parseJsonContent(raw) {
   if (typeof raw !== "string" || !raw.trim()) throw new Error("The AI provider returned an empty response.");
@@ -224,11 +239,11 @@ app.post("/api/generate", async (req, res) => {
 
   try {
     let result = await requestGeneration(prompt.trim(), projectType);
-    if (!result.files.some((file) => file.path.toLowerCase() === "index.html")) {
+    if (!result.files.some((file) => file.path.toLowerCase() === "index.html") || !result.files.some((file) => file.path.toLowerCase() === "styles.css")) {
       console.warn("AI response omitted index.html; requesting one repair attempt.");
       result = await requestGeneration(prompt.trim(), projectType, true);
     }
-    if (!result.files.some((file) => file.path.toLowerCase() === "index.html")) {
+    if (!result.files.some((file) => file.path.toLowerCase() === "index.html") || !result.files.some((file) => file.path.toLowerCase() === "styles.css")) {
       return res.status(502).json({ error: "The AI could not produce a complete HTML entry file. Please make the project description shorter and try again." });
     }
     const { generated, files, provider } = result;
