@@ -267,7 +267,7 @@ async function searchRelatedImages(prompt) {
       const title = String(page.title || "").replace(/^File:/,"");
       const searchable = title.toLowerCase();
       const score = words.reduce((total, word) => total + (new RegExp("\\b" + word + "\\b", "i").test(searchable) ? (word.length > 5 ? 3 : 1) : 0), 0);
-      const excluded = excludedBySubject[subject.id]?.test(searchable) || false;
+      const excluded = (excludedBySubject[subject.id] || []).some((word) => titleWords.includes(word));
       return {
         title, score, excluded, subject:subject.label,
         url: info?.thumburl || info?.url || "",
