@@ -71,10 +71,17 @@ const system = [
 ].join(" ");
 
 function parseJsonContent(raw) {
-  if (typeof raw !== "string") throw new Error("The AI provider returned an empty response.");
+  if (typeof raw !== "string" || !raw.trim()) throw new Error("The AI provider returned an empty response.");
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   try { return JSON.parse(cleaned); }
-  catch { throw new Error("The AI response was not valid project data."); }
+  catch {
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    if (first >= 0 && last > first) {
+      try { return JSON.parse(cleaned.slice(first, last + 1)); } catch {}
+    }
+    throw new Error("The AI response was not valid project data.");
+  }
 }
 
 async function callOpenAICompatible({ name, url, key, model, prompt, projectType, repair }) {
