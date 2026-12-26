@@ -214,6 +214,68 @@ async function callGemini(prompt, projectType, repair) {
   }
 }
 
+
+function escapeHtml(value = "") {
+  return String(value).replace(/[&<>"']/g, (char) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
+}
+
+async function searchRelatedImages(prompt) {
+  const stop = new Set(["build","create","make","website","web","site","design","professional","modern","responsive","for","with","and","the","that","this","from","your","our","business","company","page","pages"]);
+  const terms = String(prompt).toLowerCase().replace(/[^a-z0-9\s-]/g," ").split(/\s+/).filter((word) => word.length > 2 && !stop.has(word)).slice(0,7);
+  const query = terms.join(" ") || "business workplace";
+  const url = new URL("https://commons.wikimedia.org/w/api.php");
+  url.search = new URLSearchParams({
+    action:"query", generator:"search", gsrsearch:query, gsrnamespace:"6", gsrlimit:"8",
+    prop:"imageinfo", iiprop:"url|extmetadata", iiurlwidth:"1400", format:"json"
+  }).toString();
+  try {
+    const response = await fetch(url, {
+      headers: { "User-Agent":"RIZQENStudio/1.0 (website image search; contact: support@rizqen.com)" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok) throw new Error("Image search returned " + response.status);
+    const payload = await response.json();
+    return Object.values(payload?.query?.pages || {}).map((page) => {
+      const info = page.imageinfo?.[0];
+      const meta = info?.extmetadata || {};
+      const clean = (item) => String(item?.value || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+      return {
+        title: String(page.title || "").replace(/^File:/,""),
+        url: info?.thumburl || info?.url || "",
+        source: info?.descriptionurl || "",
+        license: clean(meta.LicenseShortName) || "See source page",
+        credit: clean(meta.Artist) || clean(meta.Credit) || "Wikimedia Commons contributor"
+      };
+    }).filter((item) => item.url && item.source).slice(0,5);
+  } catch (error) {
+    console.warn("Related image search unavailable:", error?.message || error);
+    return [];
+  }
+}
+
+function addRelatedImages(files, images) {
+  if (!images?.length) return files;
+  const pages = files.filter((file) => file.path.toLowerCase().endsWith(".html"));
+  const allMarkup = pages.map((file) => file.content).join("\n");
+  const existingImageCount = (allMarkup.match(/<img\\b/gi) || []).length;
+  if (existingImageCount >= 2) return files;
+  const index = pages.find((file) => file.path.toLowerCase() === "index.html") || pages[0];
+  if (!index) return files;
+  const cards = images.slice(0,4).map((item) =>
+    '<figure><a href="' + escapeHtml(item.source) + '" target="_blank" rel="noopener noreferrer"><img src="' +
+    escapeHtml(item.url) + '" alt="' + escapeHtml(item.title) + '" loading="lazy"></a><figcaption>' +
+    escapeHtml(item.title) + '<small>Image: ' + escapeHtml(item.credit) + ' · ' + escapeHtml(item.license) +
+    ' · <a href="' + escapeHtml(item.source) + '" target="_blank" rel="noopener noreferrer">Source</a></small></figcaption></figure>'
+  ).join("");
+  const gallery = '<section class="rz-related-gallery" aria-label="Related photography"><div class="rz-gallery-heading"><p>INSPIRATION</p><h2>Explore the details</h2></div><div class="rz-gallery-grid">' + cards + '</div></section>';
+  const insertion = index.content.search(/<\\/main>/i);
+  if (insertion >= 0) index.content = index.content.slice(0,insertion) + gallery + index.content.slice(insertion);
+  else index.content = index.content.replace(/<\\/body>/i, gallery + "</body>");
+  const css = files.find((file) => file.path.toLowerCase() === "styles.css");
+  if (css) css.content += "\n.rz-related-gallery{padding:clamp(3rem,7vw,6rem) max(5vw,calc((100% - 1200px)/2));background:#f5f6f8;color:#172033}.rz-gallery-heading{margin-bottom:2rem}.rz-gallery-heading p{font-size:.75rem;letter-spacing:.16em;font-weight:700;color:#68758b}.rz-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1.25rem}.rz-gallery-grid figure{margin:0;overflow:hidden;border-radius:14px;background:white;box-shadow:0 12px 35px #10182812}.rz-gallery-grid img{display:block;width:100%;height:230px;object-fit:cover}.rz-gallery-grid figcaption{padding:1rem;font-size:.9rem}.rz-gallery-grid small{display:block;margin-top:.5rem;font-size:.72rem;line-height:1.5;color:#64748b}.rz-gallery-grid a{color:inherit}@media(prefers-reduced-motion:no-preference){.rz-gallery-grid figure{transition:transform .3s ease,box-shadow .3s ease}.rz-gallery-grid figure:hover{transform:translateY(-5px);box-shadow:0 18px 40px #10182820}}";
+  return files;
+}
+
 async function requestGeneration(prompt, projectType, repair = false) {
   const providers = [];
   if (process.env.GEMINI_API_KEY) providers.push({
@@ -242,12 +304,18 @@ async function requestGeneration(prompt, projectType, repair = false) {
   });
   if (!providers.length) throw new Error("No AI API keys are configured. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY in Render.");
 
+  const relatedImages = await searchRelatedImages(prompt);
+  const imageBrief = relatedImages.length
+    ? "\\n\\nREAL, RELEVANT IMAGE SEARCH RESULTS (use these direct image URLs in the actual page, not as text):\\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Subject: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\\n") + "\\nPlace the most relevant images naturally in the hero and content sections. Keep image credits/source links accessible."
+    : "\\n\\nIMAGE SEARCH NOTE: Live free image search returned no results. Use relevant stable image CDN URLs and do not render broken image placeholders.";
+  const enrichedPrompt = prompt + imageBrief;
   const failures = [];
   for (const provider of providers) {
     try {
-      const generated = await provider.run();
-      console.log(`AI generation succeeded using ${provider.name}.`);
-      return { generated, files: addMotionPolish(normalizeFiles(generated.files)), provider: provider.name };
+      const generated = await provider.run(enrichedPrompt);
+      console.log(`AI generation succeeded using ${provider.name}; related images found: ${relatedImages.length}.`);
+      const polishedFiles = addMotionPolish(normalizeFiles(generated.files));
+      return { generated, files: addRelatedImages(polishedFiles, relatedImages), provider: provider.name };
     } catch (error) {
       console.warn(`${provider.name} failed:`, error?.message || error);
       failures.push(`${provider.name}: ${error?.message || "unavailable"}`);
