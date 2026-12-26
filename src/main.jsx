@@ -14,12 +14,35 @@ function App(){
  const timer=useRef(null),uploadRef=useRef(null),previewRef=useRef(null);
  const[previewRefresh,setPreviewRefresh]=useState(0),[previewStack,setPreviewStack]=useState([0]),[previewStackPos,setPreviewStackPos]=useState(0),[aiStatus,setAiStatus]=useState({loading:true,aiConfigured:false,aiProviders:[]});
  const notify=m=>{setToast(m);clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(""),3200)};
- const activeHtmlPath=activePage===0?"index.html":(pageNames[activePage]||"").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".html";
- const htmlFile=files.find(f=>f.path===activeHtmlPath)||files.find(f=>f.path==="index.html")||files.find(f=>f.path.endsWith(".html"));
+ const htmlPaths=files.filter(f=>/\.html?$/i.test(f.path));
+ const activeHtmlPath=htmlPaths[activePage]?.path||"index.html";
+ const htmlFile=files.find(f=>f.path===activeHtmlPath)||files.find(f=>f.path==="index.html")||htmlPaths[0];
  const cssFile=files.find(f=>f.path==="styles.css"),jsFile=files.find(f=>f.path==="app.js");
  const html=htmlFile?.content||starter,css=cssFile?.content||"",js=jsFile?.content||"";
  const allHtml=useMemo(()=>{let s=html;s=s.replace(/<link[^>]*styles\.css[^>]*>/gi,"");s=s.replace(/<script[^>]*app\.js[^>]*><\/script>/gi,"");if(!/<head[\s>]/i.test(s))s=s.replace(/<html[^>]*>/i,m=>m+"<head></head>");if(cssFile)s=s.replace(/<\/head>/i,"<style>"+css+"</style></head>");if(jsFile)s=s.replace(/<\/body>/i,"<script>"+js+"</script></body>");assets.forEach(a=>{s=s.split("assets/"+a.name).join(a.data)});const navScript="<script>(function(){document.addEventListener('click',function(e){const a=e.target.closest('a[href]');if(!a)return;const href=a.getAttribute('href');if(!href||/^(https?:|mailto:|tel:|javascript:|#)/i.test(href))return;const path=href.split(/[?#]/)[0].replace(/^\.\//,'').replace(/^\//,'');if(path){e.preventDefault();parent.postMessage({type:'rizqen-studio-navigate',path:path},'*')}})})()<\/script>";s=s.replace(/<\/body>/i,navScript+"</body>");return s},[html,css,js,files,assets]);
- useEffect(()=>{const onPreviewMessage=(event)=>{if(event.data?.type!=="rizqen-studio-navigate")return;const path=String(event.data.path||"").split("/").pop();const idx=pageNames.findIndex((name,i)=>(i===0?"index.html":name.toLowerCase().replace(/[^a-z0-9]+/g,"-")+".html")===path);if(idx>=0){setPreviewStack(stack=>[...stack.slice(0,previewStackPos+1),idx]);setPreviewStackPos(pos=>pos+1);setActivePage(idx);setCodeTab(idx===0?"index.html":pageNames[idx].toLowerCase().replace(/[^a-z0-9]+/g,"-")+".html");}};window.addEventListener("message",onPreviewMessage);return()=>window.removeEventListener("message",onPreviewMessage)},[pageNames,previewStackPos]); 
+ useEffect(()=>{const onPreviewMessage=(event)=>{
+   if(event.data?.type!=="rizqen-studio-navigate")return;
+   const raw=String(event.data.path||"").split(/[?#]/)[0];
+   let requested=raw.replace(/^\.\//,"").replace(/^\/+|\/+$/g,"");
+   try{requested=decodeURIComponent(requested)}catch{}
+   const norm=value=>String(value||"").replace(/\\/g,"/").replace(/^\/+|\/+$/g,"").toLowerCase();
+   const candidates=[requested,requested+".html",requested+"/index.html"];
+   const idx=htmlPaths.findIndex(file=>{
+     const full=norm(file.path),base=full.split("/").pop();
+     return candidates.some(candidate=>norm(candidate)===full||norm(candidate)===base||norm(candidate)===base.replace(/\.html?$/i,""));
+   });
+   if(idx>=0){
+     setPreviewStack(stack=>[...stack.slice(0,previewStackPos+1),idx]);
+     setPreviewStackPos(pos=>pos+1);
+     setActivePage(idx);
+     setCodeTab(htmlPaths[idx].path);
+   }else{
+     const missing=requested||"unknown page";
+     setToast("This link points to '"+missing+"', but that page was not included in the generated project.");
+     clearTimeout(timer.current);
+     timer.current=setTimeout(()=>setToast(""),4500);
+   }
+ };window.addEventListener("message",onPreviewMessage);return()=>window.removeEventListener("message",onPreviewMessage)},[htmlPaths,previewStackPos]); 
  function previewBack(){if(previewStackPos>0){const pos=previewStackPos-1;setPreviewStackPos(pos);setActivePage(previewStack[pos]);}} 
  function previewForward(){if(previewStackPos<previewStack.length-1){const pos=previewStackPos+1;setPreviewStackPos(pos);setActivePage(previewStack[pos]);}} 
  function previewGo(index){setPreviewStack(stack=>[...stack.slice(0,previewStackPos+1),index]);setPreviewStackPos(pos=>pos+1);setActivePage(index);} 
