@@ -69,3 +69,10 @@ Use active voice as default. A CTA says exactly what happens when it is used: "S
 Treat failure and emptiness as moments for direction, not mood. Explain what went wrong and how to fix it, in the interface's voice rather than a person's. Errors don't apologize, and they are never vague about what happened. An empty screen is an invitation to act.
 
 Keep the tone conversational: plain verbs, sentence case, no filler, with tone matched to the brand and the audience. Let each written element do exactly one job.
+
+
+## Photography, imagery, and motion quality bar
+
+A finished marketing or business website should use relevant photography as part of its visual concept. Do not leave a hero visually empty, use emoji as the main visual, or fill the page with generic gradients. Select image subjects that genuinely match the client's industry, and use stable direct image URLs from reputable image CDNs (for example Unsplash image URLs). Use multiple distinct photographs when the page calls for them; do not repeat one stock image in every section. Give each image meaningful alt text, set dimensions or aspect ratios to prevent layout shift, use object-fit deliberately, lazy-load below-the-fold images, and do not lazy-load the primary hero image. If external photography is unsuitable for the brief, create an intentional original CSS/SVG illustration.
+
+Motion should make the interface feel responsive and considered. Include a short, restrained hero entrance sequence; reveal important sections as they enter the viewport with IntersectionObserver; add smooth state transitions for menus, tabs, accordions, dialogs, and other interactions; and use polished hover/focus feedback on buttons, navigation, cards, and image crops. Prefer opacity and transform with thoughtful easing, and keep motion brief. Do not make the entire page float, pulse, or endlessly animate. Always implement a prefers-reduced-motion fallback. Test that the page remains readable and usable when animations are disabled.
