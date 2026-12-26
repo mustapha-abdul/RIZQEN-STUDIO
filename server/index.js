@@ -47,7 +47,7 @@ function normalizeFiles(input) {
       content: file.content.slice(0, 60000)
     }))
     .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes(".."))
-    .slice(0, 6);
+    .slice(0, 14);
 
   if (!files.some((file) => file.path.toLowerCase() === "index.html")) {
     const html = files.find((file) => file.path.toLowerCase().endsWith(".html"));
@@ -59,15 +59,15 @@ function normalizeFiles(input) {
 const system = [
   "You are the code-generation engine for RIZQEN STUDIO.",
   "Act as a senior product designer and front-end engineer. Build a complete, professional, production-quality first version from the user's brief, not a generic template.",
-  "Return one valid JSON object only, with projectName (string), summary (string), and files (array).",
+  "Return one valid JSON object only, with projectName (string), summary (string), and files (array). The user will specify either Website or Full-stack web app.",
   "The files array MUST contain an item whose path is exactly index.html and whose content is the complete HTML document. Include styles.css and app.js.",
   "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
   "INTERACTION REQUIREMENTS: every visible button, link, tab, menu, form, search, filter, toggle and CTA must work. Implement real client-side behavior in app.js; forms must validate and show success/error feedback; menus must open/close; tabs must switch content; buttons must perform their labelled action. Never render dead buttons or href='#' placeholders.",
   "MOTION REQUIREMENTS: add refined transitions for hover, focus, open/close and state changes; add subtle entrance/reveal animations using CSS keyframes and IntersectionObserver where appropriate; respect prefers-reduced-motion; avoid excessive motion.",
   "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
-  "Use plain HTML, CSS and browser JavaScript. Do not use remote libraries, CDNs, secrets, external API keys, or executable backend code.",
+  "For Website projects, use plain HTML, CSS and browser JavaScript. For Full-stack web app projects, generate a complete separated frontend and backend project: include frontend files, server/index.js (Node.js + Express), package.json with required dependencies and scripts, .env.example containing placeholder variable names only, and README.md with setup/run instructions. Generate REST API routes, input validation, consistent error handling, secure password hashing if authentication is requested, role-based authorization where needed, and database schema/migrations using a sensible database choice. Use parameterized queries/ORM patterns, never concatenate untrusted SQL. Never hardcode secrets, credentials or production URLs. Include a health endpoint and clear API documentation. Backend source is downloadable project code and must not be executed by RIZQEN STUDIO preview server.",
   "Do not claim forms, payments, authentication or external services are connected unless they truly are. For unavailable backend actions, provide a clear honest demo interaction.",
-  "Maximum 6 files. Keep implementation concise enough to fit the response limit. No markdown fences."
+  "For Website projects return up to 6 files. For Full-stack web app projects return up to 14 files. Include all essential backend source, package.json, .env.example and README.md. Keep each file concise but complete. No markdown fences."
 ].join(" ");
 
 function parseJsonContent(raw) {
