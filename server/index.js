@@ -1,7 +1,6 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { rateLimit } from "express-rate-limit";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -12,14 +11,6 @@ const dist = path.join(root, "dist");
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(express.json({ limit: "32kb" }));
-
-const generationLimit = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: 12,
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-  message: { error: "Generation limit reached. Please try again later." }
-});
 
 function configuredProviders() {
   return [
@@ -214,15 +205,15 @@ async function requestGeneration(prompt, projectType, repair = false) {
   throw error;
 }
 
-app.post("/api/generate", generationLimit, async (req, res) => {
+app.post("/api/generate", async (req, res) => {
   const { prompt, projectType = "Web app" } = req.body ?? {};
   if (typeof prompt !== "string" || prompt.trim().length < 8) {
     return res.status(400).json({ error: "Please describe your project in at least 8 characters." });
   }
-  if (prompt.length > 6000) {
+  if (prompt.trim().length > 6000) {
     return res.status(400).json({ error: "Your project description is too long (maximum 6,000 characters)." });
   }
-  if (typeof projectType !== "string" || projectType.length > 40) {
+  if (typeof projectType !== "string" || projectType.length > 40 || !["Website","Full-stack web app"].includes(projectType)) {
     return res.status(400).json({ error: "Invalid project type." });
   }
   if (!configuredProviders().length) {
