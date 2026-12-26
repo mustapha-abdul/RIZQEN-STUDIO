@@ -31,13 +31,15 @@ app.get("/api/health", (_req, res) => {
 
 function normalizeFiles(input) {
   if (!Array.isArray(input)) return [];
+  const seen = new Set();
   const files = input
-    .filter((file) => file && typeof file.path === "string" && typeof file.content === "string")
+    .filter((file) => file && typeof file.path === "string" && typeof file.content === "string" && file.content.trim())
     .map((file) => ({
       path: file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/"),
       content: file.content.slice(0, 60000)
     }))
-    .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes(".."))
+    .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes("..") && !file.path.includes(":"))
+    .filter((file) => { const key = file.path.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; })
     .slice(0, 14);
 
   if (!files.some((file) => file.path.toLowerCase() === "index.html")) {
@@ -65,7 +67,7 @@ const system = [
 
 function parseJsonContent(raw) {
   if (typeof raw !== "string" || !raw.trim()) throw new Error("The AI provider returned an empty response.");
-  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").replace(/,\s*([}\]])/g, "$1");
   try { return JSON.parse(cleaned); }
   catch {
     const first = cleaned.indexOf("{");
@@ -238,9 +240,10 @@ app.post("/api/generate", async (req, res) => {
     });
   } catch (error) {
     console.error("Generation request failed:", error?.message || error);
-    res.status(error.status || 503).json({
-      error: error.message || "All AI providers are busy. Please try again shortly."
-    });
+    const message = error.status === 429
+      ? "All configured free AI providers are at their usage limits right now. Please try again later."
+      : (error.message || "AI generation is temporarily unavailable. Please try again.");
+    res.status(error.status || 503).json({ error: message });
   }
 });
 
