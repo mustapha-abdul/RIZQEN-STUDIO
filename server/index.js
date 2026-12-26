@@ -230,7 +230,7 @@ async function searchRelatedImages(prompt) {
   }).toString();
   try {
     const response = await fetch(url, {
-      headers: { "User-Agent":"RIZQENStudio/1.0 (website image search; contact: support@rizqen.com)" },
+      headers: { "User-Agent":"RIZQENStudio/1.0 (website image search)" },
       signal: AbortSignal.timeout(9000)
     });
     if (!response.ok) throw new Error("Image search returned " + response.status);
@@ -306,7 +306,7 @@ async function requestGeneration(prompt, projectType, repair = false) {
 
   const relatedImages = await searchRelatedImages(prompt);
   const imageBrief = relatedImages.length
-    ? "\n\nREAL, RELEVANT IMAGE SEARCH RESULTS (use these direct image URLs in the actual page, not as text):\\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Subject: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\n") + "\nPlace the most relevant images naturally in the hero and content sections. Keep image credits/source links accessible."
+    ? "\n\nREAL, RELEVANT IMAGE SEARCH RESULTS (use these direct image URLs in the actual page, not as text):\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Subject: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\n") + "\nPlace the most relevant images naturally in the hero and content sections. Keep image credits/source links accessible."
     : "\n\nIMAGE SEARCH NOTE: Live free image search returned no results. Use relevant stable image CDN URLs and do not render broken image placeholders.";
   const enrichedPrompt = prompt + imageBrief;
   const failures = [];
