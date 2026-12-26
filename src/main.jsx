@@ -17,7 +17,7 @@ function App(){
  const htmlFile=files.find(f=>f.path===activeHtmlPath)||files.find(f=>f.path==="index.html")||files.find(f=>f.path.endsWith(".html"));
  const cssFile=files.find(f=>f.path==="styles.css"),jsFile=files.find(f=>f.path==="app.js");
  const html=htmlFile?.content||starter,css=cssFile?.content||"",js=jsFile?.content||"";
- const allHtml=useMemo(()=>{let s=html;s=s.replace(/<link[^>]*styles\\.css[^>]*>/gi,"");s=s.replace(/<script[^>]*app\\.js[^>]*><\\/script>/gi,"");if(cssFile)s=s.replace("</head>","<style>"+css+"</style></head>");if(jsFile)s=s.replace("</body>","<script>"+js.replace(/<\\/script/gi,"<\\\\/script")+"</script></body>");assets.forEach(a=>{s=s.split("assets/"+a.name).join(a.data)});return s},[html,css,js,files,assets]);
+ const allHtml=useMemo(()=>{let s=html;s=s.replace(new RegExp("<link[^>]*styles[.]css[^>]*>","gi"),"");s=s.replace(new RegExp("<script[^>]*app[.]js[^>]*><[/]script>","gi"),"");if(cssFile)s=s.replace("</head>","<style>"+css+"</style></head>");if(jsFile)s=s.replace("</body>","<script>"+js+"</script></body>");assets.forEach(a=>{s=s.split("assets/"+a.name).join(a.data)});return s},[html,css,js,files,assets]);
  useEffect(()=>{try{const saved=localStorage.getItem("rizqen-studio-project");if(saved){const p=JSON.parse(saved);if(Array.isArray(p.files)&&p.files.length){setFiles(p.files);setProject(p.project||"Untitled Site");setPageNames(p.pageNames||["Home"]);setAssets(p.assets||[])}}}catch{}},[]);
  useEffect(()=>{try{localStorage.setItem("rizqen-studio-project",JSON.stringify({files,project,pageNames,assets}))}catch{}},[files,project,pageNames,assets]);
  function saveFiles(next){setHistory(h=>[...h.slice(-29),files]);setFuture([]);setFiles(next)}
