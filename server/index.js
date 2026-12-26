@@ -109,7 +109,7 @@ const system = [
   "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
   "INTERACTION REQUIREMENTS: every visible button, link, tab, menu, form, search, filter, toggle and CTA must work. Implement real client-side behavior in app.js; forms must validate and show success/error feedback; menus must open/close; tabs must switch content; buttons must perform their labelled action. Never render dead buttons or href='#' placeholders.",
   "MOTION REQUIREMENTS: add refined transitions for hover, focus, open/close and state changes; add subtle entrance/reveal animations using CSS keyframes and IntersectionObserver where appropriate; respect prefers-reduced-motion; avoid excessive motion.",
-  "IMAGE REQUIREMENTS (MANDATORY): A professional website must use relevant real photographs, not empty grey boxes, emoji, gradients pretending to be photos, or generic abstract placeholders. Include at least 3 meaningful images for a typical business/brand website (hero plus relevant content/gallery images), unless the brief genuinely does not need imagery. Use reliable direct image URLs from the Unsplash CDN in this format: https://images.unsplash.com/photo-IMAGE_ID?w=1600&auto=format&fit=crop&q=85 . Choose image IDs that match the actual industry and subject; examples: modern office/team photo-1497366754035-f200968a6e72, collaborative team photo-1521737711867-e3b97375f902, meeting photo-1556761175-b413da4baf72, restaurant interior photo-1517248135467-4c7edcad34c4, plated food photo-1546549032-9571cd6b27df, fashion portrait photo-1539109136881-3be0616acf4b, sneakers/product photo-1542291026-7eec264c27ff, architecture photo-1600607687939-ce8a6c25118c, travel landscape photo-1500530855697-b586d89ba3ee, fitness photo-1534438327276-14e5300c3a48. Do not use random image URLs, broken placeholder services, or repeat one image for every section. Use object-fit:cover, responsive sizing, meaningful alt text, loading=lazy except the hero image, and a deliberate crop. If a suitable photo cannot be selected, use a visually strong designed graphic built with CSS/SVG rather than a broken image.",
+  "IMAGE REQUIREMENTS (MANDATORY): First identify the exact subject and industry in the user's brief before choosing any visual. Every photograph must depict that exact subject or a clearly relevant supporting scene. A car dealership website must show cars, vehicles, showrooms or automotive staff; it must NEVER show shoes, houses, food or unrelated stock photography. A property website must show property/interiors, not vehicles. Do not use memorized/example image IDs or guess Unsplash photo IDs. Prefer the supplied REAL, RELEVANT IMAGE SEARCH RESULTS and use only results whose title/subject clearly matches the brief. The image search result list is pre-filtered for the requested subject; do not repurpose it for unrelated sections. If no matching result is supplied, use a purpose-designed CSS/SVG visual or a tasteful neutral visual treatment—do not insert a random photo. Use multiple distinct relevant images only when suitable images exist. Include meaningful alt text that accurately describes the visible subject, object-fit:cover, responsive sizing, width/height or aspect ratio, lazy loading below the fold, and no lazy loading for the hero image. Never mix industries or use unrelated stock imagery just to satisfy an image count.",
   "MOTION AND POLISH REQUIREMENTS (MANDATORY): The finished website must feel smooth and alive, not static. Create a deliberate first-load sequence for the hero (headline, supporting copy, CTA and visual entering in a short stagger); use IntersectionObserver to reveal below-the-fold sections as they enter view; animate navigation/mobile menu, accordions, tabs, modals and dropdowns; add tasteful hover/focus transitions to buttons, links, cards and image crops; use transform and opacity for smooth 180–450ms motion with a considered easing curve; add subtle floating/parallax only when it suits the brief. Do not animate every element randomly or make content hard to read. Include @keyframes, transition rules and functional JS observers. Respect prefers-reduced-motion by disabling/reducing nonessential movement. Do not leave animation as a future TODO.",
   "VISUAL QUALITY GATE: Before returning the JSON, inspect the brief as a creative director: choose a distinctive palette, type pairing, composition and image direction specific to the industry; ensure the hero has a strong image/visual, sections have varied layouts (not identical repeated cards), clear spacing, depth and hierarchy; ensure the site looks complete on a 1440px desktop and a 390px phone. Avoid generic SaaS template layouts unless the brief explicitly asks for SaaS.",
   "QUALITY REQUIREMENTS: polished visual hierarchy, consistent spacing and typography, accessible semantic HTML, keyboard navigation, visible focus states, appropriate aria labels, good contrast, loading/empty states where relevant, and realistic complete content rather than lorem ipsum.",
@@ -219,13 +219,31 @@ function escapeHtml(value = "") {
   return String(value).replace(/[&<>"']/g, (char) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[char]);
 }
 
+function inferImageSubject(prompt) {
+  const text = String(prompt).toLowerCase();
+  const subjects = [
+    { id:"automotive", label:"cars and automotive", query:"car automobile vehicle dealership", terms:["car","cars","automobile","automotive","vehicle","vehicles","motorcar","dealership","showroom"] , triggers:/\b(car|cars|automotive|automobile|vehicle|vehicles|motor|dealership|car lot|auto)\b/ },
+    { id:"real-estate", label:"real estate and property", query:"house home property architecture real estate", terms:["house","home","property","real estate","architecture","building","apartment","interior"], triggers:/\b(real estate|property|properties|house|houses|home|homes|apartment|apartments|building|architecture|estate agent)\b/ },
+    { id:"fashion", label:"fashion and clothing", query:"fashion clothing apparel model", terms:["fashion","clothing","apparel","dress","outfit","model","garment"], triggers:/\b(fashion|clothing|clothes|apparel|boutique|garment|dress|sneaker|shoes|footwear)\b/ },
+    { id:"restaurant", label:"food and restaurant", query:"restaurant food dining meal", terms:["restaurant","food","dish","meal","dining","chef","cafe","cuisine"], triggers:/\b(restaurant|food|cafe|café|catering|bakery|eatery|chef|menu|dining)\b/ },
+    { id:"technology", label:"technology and software", query:"technology computer software electronics", terms:["technology","computer","software","electronics","device","server","laptop"], triggers:/\b(technology|software|computer|electronics|phone|laptop|gadget|tech|saas)\b/ },
+    { id:"travel", label:"travel and hospitality", query:"travel tourism hotel destination", terms:["travel","tourism","hotel","resort","destination","landscape","airport"], triggers:/\b(travel|tour|tourism|hotel|resort|holiday|vacation|destination|hospitality)\b/ },
+    { id:"fitness", label:"fitness and sports", query:"fitness gym sport exercise", terms:["fitness","gym","sport","exercise","training","athlete","workout"], triggers:/\b(fitness|gym|sport|sports|exercise|training|workout|athlete)\b/ },
+    { id:"beauty", label:"beauty and skincare", query:"beauty skincare cosmetics salon", terms:["beauty","skincare","cosmetic","makeup","salon","skin","spa"], triggers:/\b(beauty|skincare|skin care|cosmetic|makeup|salon|spa|barber)\b/ },
+    { id:"education", label:"education and learning", query:"education school classroom students", terms:["education","school","classroom","student","learning","university","teacher"], triggers:/\b(education|school|classroom|student|learning|university|college|course|tutor)\b/ }
+  ];
+  return subjects.find((item) => item.triggers.test(text)) || null;
+}
+
 async function searchRelatedImages(prompt) {
-  const stop = new Set(["build","create","make","website","web","site","design","professional","modern","responsive","for","with","and","the","that","this","from","your","our","business","company","page","pages"]);
-  const terms = String(prompt).toLowerCase().replace(/[^a-z0-9\s-]/g," ").split(/\s+/).filter((word) => word.length > 2 && !stop.has(word)).slice(0,7);
-  const query = terms.join(" ") || "business workplace";
+  const subject = inferImageSubject(prompt);
+  if (!subject) {
+    console.log("Image search skipped: no clear industry or visual subject identified.");
+    return [];
+  }
   const url = new URL("https://commons.wikimedia.org/w/api.php");
   url.search = new URLSearchParams({
-    action:"query", generator:"search", gsrsearch:query, gsrnamespace:"6", gsrlimit:"8",
+    action:"query", generator:"search", gsrsearch:subject.query, gsrnamespace:"6", gsrlimit:"20",
     prop:"imageinfo", iiprop:"url|extmetadata", iiurlwidth:"1400", format:"json"
   }).toString();
   try {
@@ -235,18 +253,26 @@ async function searchRelatedImages(prompt) {
     });
     if (!response.ok) throw new Error("Image search returned " + response.status);
     const payload = await response.json();
-    return Object.values(payload?.query?.pages || {}).map((page) => {
+    const words = subject.terms.map((term) => term.toLowerCase());
+    const results = Object.values(payload?.query?.pages || {}).map((page) => {
       const info = page.imageinfo?.[0];
       const meta = info?.extmetadata || {};
       const clean = (item) => String(item?.value || "").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+      const title = String(page.title || "").replace(/^File:/,"");
+      const searchable = title.toLowerCase();
+      const score = words.reduce((total, word) => total + (searchable.includes(word) ? (word.length > 5 ? 3 : 1) : 0), 0);
       return {
-        title: String(page.title || "").replace(/^File:/,""),
+        title, score, subject:subject.label,
         url: info?.thumburl || info?.url || "",
         source: info?.descriptionurl || "",
         license: clean(meta.LicenseShortName) || "See source page",
         credit: clean(meta.Artist) || clean(meta.Credit) || "Wikimedia Commons contributor"
       };
-    }).filter((item) => item.url && item.source).slice(0,5);
+    });
+    // Never use a result merely because it appeared in a broad search. Its filename/title
+    // must independently confirm the requested industry or subject.
+    return results.filter((item) => item.url && item.source && item.score >= 1)
+      .sort((x,y) => y.score - x.score).slice(0,5);
   } catch (error) {
     console.warn("Related image search unavailable:", error?.message || error);
     return [];
@@ -304,10 +330,11 @@ async function requestGeneration(prompt, projectType, repair = false) {
   });
   if (!providers.length) throw new Error("No AI API keys are configured. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY in Render.");
 
+  const subject = inferImageSubject(prompt);
   const relatedImages = await searchRelatedImages(prompt);
   const imageBrief = relatedImages.length
-    ? "\n\nREAL, RELEVANT IMAGE SEARCH RESULTS (use these direct image URLs in the actual page, not as text):\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Subject: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\n") + "\nPlace the most relevant images naturally in the hero and content sections. Keep image credits/source links accessible."
-    : "\n\nIMAGE SEARCH NOTE: Live free image search returned no results. Use relevant stable image CDN URLs and do not render broken image placeholders.";
+    ? "\n\nVERIFIED IMAGE RESULTS FOR THIS EXACT SUBJECT (" + subject.label + "). Use these URLs only for imagery that fits this subject; do not use unrelated images:\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Verified subject: " + item.subject + " | File title: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\n") + "\nChoose only images that visually and contextually fit the requested website. Do not add images from other industries."
+    : "\n\nIMAGE SEARCH NOTE: No sufficiently relevant photograph was verified for this brief. Do not invent image URLs or use unrelated stock photography. Create a deliberate CSS/SVG visual or use a restrained image-free layout instead.";
   const enrichedPrompt = prompt + imageBrief;
   const failures = [];
   for (const provider of providers) {
