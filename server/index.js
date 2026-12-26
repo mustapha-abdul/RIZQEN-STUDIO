@@ -255,10 +255,10 @@ async function searchRelatedImages(prompt) {
     const payload = await response.json();
     const words = subject.terms.map((term) => term.toLowerCase());
     const excludedBySubject = {
-      automotive: /\\b(shoe|shoes|sneaker|sneakers|footwear|house|houses|home|homes|building|apartment|fashion)\\b/i,
-      "real-estate": /\\b(car|cars|automobile|vehicle|shoe|shoes|sneaker|food|restaurant)\\b/i,
-      fashion: /\\b(car|cars|automobile|vehicle|house|houses|building|restaurant)\\b/i,
-      restaurant: /\\b(car|cars|automobile|vehicle|shoe|shoes|house|houses)\\b/i
+      automotive: ["shoe","shoes","sneaker","sneakers","footwear","house","houses","home","homes","building","apartment","fashion"],
+      "real-estate": ["car","cars","automobile","vehicle","shoe","shoes","sneaker","food","restaurant"],
+      fashion: ["car","cars","automobile","vehicle","house","houses","building","restaurant"],
+      restaurant: ["car","cars","automobile","vehicle","shoe","shoes","house","houses"]
     };
     const results = Object.values(payload?.query?.pages || {}).map((page) => {
       const info = page.imageinfo?.[0];
