@@ -88,6 +88,9 @@ const system = [
   "For Website projects return up to 24 files. For Full-stack web app projects return up to 40 files. Do not omit requested pages or essential backend source to meet an arbitrary small file cap. Include package.json, .env.example and README.md for full-stack projects. Keep each file concise but complete. No markdown fences."
 ].join(" ") + "\n\nMANDATORY FRONTEND DESIGN SKILL:\n" + frontendSkill;
 
+// Groq's free tier allows 8,000 tokens per minute, so it gets a much shorter brief.
+const compactSystem = "You build websites. Return one JSON object only: projectName (string), summary (string), files (array of {path, content}). A new project needs index.html, styles.css and app.js; link styles.css and app.js from every page, add the other pages the request needs and make every link work. Use plain HTML, CSS and JavaScript, mobile-first responsive design, working buttons and forms, and subtle transitions. Do not invent image URLs or claim that unconnected services work. Keep the code compact. When updating, return only new or changed files. No markdown fences.";
+
 function parseJsonContent(raw) {
   if (typeof raw !== "string" || !raw.trim()) throw new Error("The AI provider returned an empty response.");
   const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").replace(/,\s*([}\]])/g, "$1");
@@ -102,15 +105,15 @@ function parseJsonContent(raw) {
   }
 }
 
-async function callOpenAICompatible({ name, url, key, model, user }) {
+async function callOpenAICompatible({ name, url, key, model, user, instructions = system, maxTokens = 10000 }) {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model,
       temperature: 0.2,
-      max_tokens: 10000,
-      messages: [{ role: "system", content: system }, { role: "user", content: user }]
+      max_tokens: maxTokens,
+      messages: [{ role: "system", content: instructions }, { role: "user", content: user }]
     }),
     signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 150000))
   });
@@ -133,6 +136,8 @@ async function callGemini(user, model) {
       contents: [{ role: "user", parts: [{ text: user }] }],
       generationConfig: {
         maxOutputTokens: 32768,
+        // Less deliberation keeps large builds within the time limit.
+        ...(/^gemini-3\.\d+-flash$/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}),
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
@@ -155,7 +160,7 @@ async function callGemini(user, model) {
         }
       }
     }),
-    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 150000))
+    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 240000))
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -283,13 +288,20 @@ async function requestGeneration(prompt, projectType, { existing = null, repair 
   }
   if (process.env.GROQ_API_KEY) providers.push({
     name: "Groq",
-    run: () => callOpenAICompatible({
+    run: () => {
+      // Roughly four characters per token. Leave room inside the 8,000 limit.
+      const room = 7600 - Math.ceil((compactSystem.length + user.length) / 4);
+      if (room < 2500) throw new Error("This request is too large for Groq's free tier.");
+      return callOpenAICompatible({
+      instructions: compactSystem,
+      maxTokens: room,
       name: "Groq",
       url: "https://api.groq.com/openai/v1/chat/completions",
       key: process.env.GROQ_API_KEY,
       model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
       user
-    })
+      });
+    }
   });
   if (process.env.OPENROUTER_API_KEY) providers.push({
     name: "OpenRouter free models",
@@ -311,10 +323,15 @@ async function requestGeneration(prompt, projectType, { existing = null, repair 
     : "\n\nIMAGE SEARCH NOTE: No sufficiently relevant photograph was verified for this brief. Do not invent image URLs or use unrelated stock photography. Create a deliberate CSS/SVG visual or use a restrained image-free layout instead.";
   user = buildUserMessage({ prompt: prompt + imageBrief, projectType, existing, repair });
   const failures = [];
+  let reply = "";
+  console.log(`Generation request: ${existing ? "update" : "new"} ${projectType}, ${user.length} characters.`);
   for (const provider of providers) {
     try {
       const generated = await provider.run();
-      if (!Array.isArray(generated?.files) || !generated.files.length) throw new Error("The AI returned no files.");
+      if (!Array.isArray(generated?.files) || !generated.files.length) {
+        reply = typeof generated?.summary === "string" ? generated.summary.trim().slice(0, 400) : reply;
+        throw new Error("The AI returned no files.");
+      }
       console.log(`AI generation succeeded using ${provider.name}; related images found: ${relatedImages.length}.`);
       const polish = projectType === "Product dashboard" ? (files) => files : addMotionPolish;
       const polishedFiles = polish(normalizeFiles(existing ? mergeFiles(existing, generated.files) : generated.files));
@@ -326,7 +343,10 @@ async function requestGeneration(prompt, projectType, { existing = null, repair 
       // malformed responses and provider-side errors.
     }
   }
-  const error = new Error("All configured AI providers are currently unavailable. " + failures.join(" | "));
+  // Provider details stay in the server log; the visitor gets a plain explanation.
+  const error = new Error(reply
+    ? "Nothing was changed. The AI replied: " + reply + " Try describing the pages or changes you want."
+    : "The AI services are busy or took too long. Please try again in a minute, or ask for fewer pages.");
   error.status = 503;
   throw error;
 }

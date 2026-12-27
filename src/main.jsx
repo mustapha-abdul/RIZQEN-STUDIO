@@ -62,7 +62,7 @@ function App(){
  useEffect(()=>{if(!chat.length)return;setRecent(list=>[{id:chatId,title:project==="Untitled Site"?chat[0].text.slice(0,40):project,files,assets,chat,projectType},...list.filter(x=>x.id!==chatId)].slice(0,8))},[chat,files,project,assets,chatId]);
  useEffect(()=>{for(let keep=recent.length;keep>=0;keep--){try{localStorage.setItem("rizqen-studio-recent",JSON.stringify(recent.slice(0,keep)));return}catch{}}},[recent]);
  const untouched=files.length===initialFiles.length&&files.every(f=>initialFiles.some(x=>x.path===f.path&&x.content===f.content));
- const hasProject=!fresh&&(chat.length>0||!untouched);
+ const hasProject=!fresh&&!untouched;
  function saveFiles(next){setHistory(h=>[...h.slice(-29),files]);setFuture([]);setFiles(next)}
  function editFile(path,value){saveFiles(files.map(f=>f.path===path?{...f,content:value}:f))}
  async function generate(){
