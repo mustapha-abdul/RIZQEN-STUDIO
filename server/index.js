@@ -1,5 +1,6 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
+import { cloudConfig } from "./cloud-config.js";
 import { normalizeFiles } from "./normalize.js";
 import { validateGeneratedProject } from "./quality.js";
 import path from "node:path";
@@ -29,6 +30,7 @@ app.get("/api/health", (_req, res) => {
   res.json({
     status: "ok",
     service: "rizqen-studio",
+    cloud: cloudConfig(),
     aiConfigured: configuredProviders().length > 0,
     aiProviders: configuredProviders().map((provider) => provider.name)
   });

@@ -44,11 +44,18 @@ Set at least one provider key in the server environment. Never put provider keys
 
 `AI_PROVIDER_TIMEOUT_MS` controls the timeout per provider (default 45,000 ms). Free provider quotas and availability are controlled by those providers and are not unlimited.
 
+## Accounts and cloud saving (optional)
+
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` in its SQL editor.
+3. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the public anon or publishable key, never the secret key) on the server.
+4. In Supabase Authentication settings, set the Site URL to your studio's address.
+
 ## Important publishing and backend notes
 
 - Export creates a ZIP of the generated source project. The Publish action currently prepares that ZIP and opens Netlify Drop, where the owner must upload it and complete publishing. It is not yet a one-click managed hosting service.
 - Full-stack mode generates backend, API, database and setup source files for download. RIZQEN STUDIO does not execute arbitrary generated backend code, provision its database, or host that backend yet.
-- The editor stores projects in the current browser's local storage. It does not yet provide user accounts, cloud project sync, collaboration or shareable project workspaces.
+- The editor stores projects in the current browser's local storage. With Supabase configured, users can sign in and save projects to the cloud. It does not yet provide automatic sync, collaboration or shareable project workspaces.
 - Generated websites are AI-produced source code. Review and test forms, payments, authentication, external integrations, accessibility and security before using them in production. A generated demo form does not automatically deliver messages to an inbox.
 
 ## Security
