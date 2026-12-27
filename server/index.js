@@ -1,4 +1,6 @@
 import express from "express";
+import rateLimit from "express-rate-limit";
+import { normalizeFiles } from "./normalize.js";
 import { validateGeneratedProject } from "./quality.js";
 import path from "node:path";
 import { readFileSync } from "node:fs";
@@ -57,45 +59,6 @@ function addMotionPolish(files) {
       "const ob=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('rz-visible');ob.unobserve(e.target)}}),{threshold:.12,rootMargin:'0px 0px -35px 0px'});" +
       "els.forEach(el=>ob.observe(el));};" +
       "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();})();";
-  }
-  return files;
-}
-
-function normalizeFiles(input) {
-  if (!Array.isArray(input)) return [];
-  const seen = new Set();
-  const files = input
-    .filter((file) => file && typeof file.path === "string" && typeof file.content === "string" && file.content.trim())
-    .map((file) => {
-      let filePath = file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/");
-      const lower = filePath.split("/").pop().toLowerCase();
-      if (["style.css", "main.css", "theme.css", "styles.css"].includes(lower)) filePath = "styles.css";
-      if (["script.js", "main.js", "javascript.js", "app.js"].includes(lower)) filePath = "app.js";
-      return { path: filePath, content: file.content.slice(0, 60000) };
-    })
-    .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes("..") && !file.path.includes(":"))
-    .filter((file) => { const key = file.path.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; })
-    .slice(0, 40);
-
-  if (!files.some((file) => file.path.toLowerCase() === "index.html")) {
-    const html = files.find((file) => file.path.toLowerCase().endsWith(".html"));
-    if (html) html.path = "index.html";
-  }
-  if (!files.some((file) => file.path.toLowerCase() === "styles.css")) {
-    files.push({ path: "styles.css", content: "*,*::before,*::after{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,Arial,sans-serif;line-height:1.6;color:#172033;background:#fff}img,video{max-width:100%;height:auto}a{color:inherit}button,input,textarea,select{font:inherit}:focus-visible{outline:3px solid #4f7cff;outline-offset:3px}@media(max-width:768px){.container,.wrapper,main{max-width:100%;padding-left:20px;padding-right:20px}nav{flex-wrap:wrap}}" });
-  }
-  if (!files.some((file) => file.path.toLowerCase() === "app.js")) {
-    files.push({ path: "app.js", content: "document.addEventListener('DOMContentLoaded',()=>{const toggle=document.querySelector('[data-menu-toggle],.menu-toggle,#menu-toggle');const nav=document.querySelector('[data-menu],.mobile-nav,#main-nav,nav');if(toggle&&nav)toggle.addEventListener('click',()=>{const open=nav.classList.toggle('is-open');toggle.setAttribute('aria-expanded',String(open));});document.querySelectorAll('form').forEach(form=>form.addEventListener('submit',event=>{if(!form.checkValidity()){event.preventDefault();form.reportValidity();}}));});" });
-  }
-  for (const page of files.filter((file) => file.path.toLowerCase().endsWith(".html"))) {
-    page.content = page.content.replace(/(<link[^>]*href=["'])[^"']*(?:style|styles|main|theme)\.css(["'][^>]*>)/gi, '$1styles.css$2');
-    page.content = page.content.replace(/(<script[^>]*src=["'])[^"']*(?:script|main|app|javascript)\.js(["'][^>]*><\/script>)/gi, '$1app.js$2');
-    if (!/<link[^>]*styles\.css[^>]*>/i.test(page.content)) {
-      page.content = page.content.replace(/<\/head>/i, '<link rel="stylesheet" href="styles.css"></head>');
-    }
-    if (!/<script[^>]*app\.js[^>]*><\/script>/i.test(page.content)) {
-      page.content = page.content.replace(/<\/body>/i, '<script src="app.js"></script></body>');
-    }
   }
   return files;
 }
@@ -364,7 +327,15 @@ async function requestGeneration(prompt, projectType, repair = false) {
   throw error;
 }
 
-app.post("/api/generate", async (req, res) => {
+const generateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many generation requests. Please wait 15 minutes and try again." }
+});
+
+app.post("/api/generate", generateLimiter, async (req, res) => {
   const { prompt, projectType = "Web app" } = req.body ?? {};
   if (typeof prompt !== "string" || prompt.trim().length < 8) {
     return res.status(400).json({ error: "Please describe your project in at least 8 characters." });
