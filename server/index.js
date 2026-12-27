@@ -1,5 +1,6 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
+import { buildUserMessage, mergeFiles, readExistingFiles } from "./brief.js";
 import { cloudConfig } from "./cloud-config.js";
 import { normalizeFiles } from "./normalize.js";
 import { validateGeneratedProject } from "./quality.js";
@@ -16,6 +17,7 @@ const frontendSkill = readFileSync(path.join(root, "skills/frontend-design/SKILL
 
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
+app.use("/api/generate", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "32kb" }));
 
 function configuredProviders() {
@@ -68,8 +70,10 @@ function addMotionPolish(files) {
 const system = [
   "You are the code-generation engine for RIZQEN STUDIO.",
   "Act as a senior product designer and front-end engineer. Build a complete, professional, production-quality first version from the user's brief, not a generic template.",
-  "Return one valid JSON object only, with projectName (string), summary (string), and files (array). The user will specify either Website or Full-stack web app.",
+  "Return one valid JSON object only, with projectName (string), summary (string), and files (array). The user will specify Website, Product dashboard or Full-stack web app.",
   "The files array MUST contain index.html, styles.css and app.js as separate files. index.html must be a complete HTML document and MUST include <link rel=\"stylesheet\" href=\"styles.css\"> in its head and <script src=\"app.js\"></script> before body close. CSS must contain the actual full visual design, not a tiny placeholder. app.js must contain working interactions.",
+  "THINK FIRST: before writing code, silently work out who the users are, their main goal, the screens and data they need, and the edge cases. Build for that. Check that every element id used in app.js exists in the HTML.",
+  "PRODUCT DASHBOARD (only when the project type is Product dashboard; this overrides the website scope and photography rules): build a working admin dashboard for the user's product or products in index.html, styles.css and app.js. Include sidebar navigation between views, summary cards (total products, stock, sales, revenue), a product table with add, edit, delete, search, filter and sort, low-stock alerts, and charts drawn with inline SVG or canvas with no external libraries. All figures must be calculated from the data. Label starting data as sample data. Persist with localStorage inside try/catch and fall back to memory, because the preview sandbox blocks storage. It must work on phones.",
   "WEBSITE SCOPE: Do not default to a single landing page. Unless the user explicitly asks for a one-page website, create a complete multi-page website appropriate to the brief. For a typical company/business website include at least: index.html (Home), about.html (About), services.html or products.html (Services/Products), and contact.html (Contact). Add pricing.html, portfolio.html, FAQ.html, blog.html, booking.html, dashboard.html or other pages when the brief requires them. Every page must have its own complete meaningful content, consistent shared navigation/footer, responsive design, and working links to the other pages. Do not create empty placeholder pages or put all page content into index.html. If the brief describes a web application, build its actual application screens and workflows rather than marketing-only pages.",
   "NAVIGATION AND PAGE FILES: Every internal navigation link must point to an actual generated HTML file using a relative path. The homepage must link to all major pages. Every secondary page must link back home and to the other relevant pages. Ensure each requested page is included in the files array with its own path and complete HTML. Keep styles.css and app.js shared and linked correctly from all pages.",
   "RESPONSIVE REQUIREMENTS: mobile-first CSS; include the viewport meta tag; use flexible grids, fluid sizing with minmax/clamp, responsive images, and breakpoints around 768px and 1024px; no fixed desktop-width layouts or horizontal overflow; navigation must collapse into a working mobile menu.",
@@ -98,10 +102,7 @@ function parseJsonContent(raw) {
   }
 }
 
-async function callOpenAICompatible({ name, url, key, model, prompt, projectType, repair }) {
-  const user = repair
-    ? `Your previous project failed automated quality checks. Repair the project and return the complete corrected files array. Preserve all valid existing files and paths. Fix every issue listed in the brief. Project type: ${projectType}. Repair brief and diagnostics: ${prompt}`
-    : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the project files now.`;
+async function callOpenAICompatible({ name, url, key, model, user }) {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
@@ -111,7 +112,7 @@ async function callOpenAICompatible({ name, url, key, model, prompt, projectType
       max_tokens: 10000,
       messages: [{ role: "system", content: system }, { role: "user", content: user }]
     }),
-    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 45000))
+    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 150000))
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -123,11 +124,7 @@ async function callOpenAICompatible({ name, url, key, model, prompt, projectType
   return parseJsonContent(raw);
 }
 
-async function callGemini(prompt, projectType, repair) {
-  const user = repair
-    ? `Your previous project failed automated quality checks. Repair it and return the complete corrected project JSON, preserving valid files and paths. Fix every issue listed in the brief. Project type: ${projectType}. Repair brief and diagnostics: ${prompt}`
-    : `Project type: ${projectType}\nProject brief: ${prompt}\nGenerate the complete project files now.`;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+async function callGemini(user, model) {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -135,7 +132,7 @@ async function callGemini(prompt, projectType, repair) {
       systemInstruction: { parts: [{ text: system + " Output only valid JSON. Do not use markdown fences." }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
       generationConfig: {
-        maxOutputTokens: 16384,
+        maxOutputTokens: 32768,
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
@@ -158,7 +155,7 @@ async function callGemini(prompt, projectType, repair) {
         }
       }
     }),
-    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 45000))
+    signal: AbortSignal.timeout(Number(process.env.AI_PROVIDER_TIMEOUT_MS || 150000))
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -276,12 +273,14 @@ function addRelatedImages(files, images) {
   return files;
 }
 
-async function requestGeneration(prompt, projectType, repair = false) {
+async function requestGeneration(prompt, projectType, { existing = null, repair = false } = {}) {
   const providers = [];
-  if (process.env.GEMINI_API_KEY) providers.push({
-    name: "Google Gemini",
-    run: () => callGemini(prompt, projectType, repair)
-  });
+  let user = "";
+  if (process.env.GEMINI_API_KEY) {
+    // Try the stronger model first, then the lighter one if it is busy or over quota.
+    const models = [...new Set([process.env.GEMINI_MODEL || "gemini-3.8-flash", "gemini-3.5-flash-lite"])];
+    for (const model of models) providers.push({ name: "Google Gemini (" + model + ")", run: () => callGemini(user, model) });
+  }
   if (process.env.GROQ_API_KEY) providers.push({
     name: "Groq",
     run: () => callOpenAICompatible({
@@ -289,7 +288,7 @@ async function requestGeneration(prompt, projectType, repair = false) {
       url: "https://api.groq.com/openai/v1/chat/completions",
       key: process.env.GROQ_API_KEY,
       model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-      prompt, projectType, repair
+      user
     })
   });
   if (process.env.OPENROUTER_API_KEY) providers.push({
@@ -299,23 +298,26 @@ async function requestGeneration(prompt, projectType, repair = false) {
       url: "https://openrouter.ai/api/v1/chat/completions",
       key: process.env.OPENROUTER_API_KEY,
       model: process.env.OPENROUTER_MODEL || "openrouter/free",
-      prompt, projectType, repair
+      user
     })
   });
   if (!providers.length) throw new Error("No AI API keys are configured. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY in Render.");
 
+  const useImages = !existing && projectType !== "Product dashboard";
   const subject = inferImageSubject(prompt);
-  const relatedImages = await searchRelatedImages(prompt);
-  const imageBrief = relatedImages.length
+  const relatedImages = useImages ? await searchRelatedImages(prompt) : [];
+  const imageBrief = !useImages ? "" : relatedImages.length
     ? "\n\nVERIFIED IMAGE RESULTS FOR THIS EXACT SUBJECT (" + subject.label + "). Use these URLs only for imagery that fits this subject; do not use unrelated images:\n" + relatedImages.map((item, i) => (i+1) + ". Image URL: " + item.url + " | Verified subject: " + item.subject + " | File title: " + item.title + " | Credit: " + item.credit + " | License: " + item.license + " | Source: " + item.source).join("\n") + "\nChoose only images that visually and contextually fit the requested website. Do not add images from other industries."
     : "\n\nIMAGE SEARCH NOTE: No sufficiently relevant photograph was verified for this brief. Do not invent image URLs or use unrelated stock photography. Create a deliberate CSS/SVG visual or use a restrained image-free layout instead.";
-  const enrichedPrompt = prompt + imageBrief;
+  user = buildUserMessage({ prompt: prompt + imageBrief, projectType, existing, repair });
   const failures = [];
   for (const provider of providers) {
     try {
-      const generated = await provider.run(enrichedPrompt);
+      const generated = await provider.run();
+      if (!Array.isArray(generated?.files) || !generated.files.length) throw new Error("The AI returned no files.");
       console.log(`AI generation succeeded using ${provider.name}; related images found: ${relatedImages.length}.`);
-      const polishedFiles = addMotionPolish(normalizeFiles(generated.files));
+      const polish = projectType === "Product dashboard" ? (files) => files : addMotionPolish;
+      const polishedFiles = polish(normalizeFiles(existing ? mergeFiles(existing, generated.files) : generated.files));
       return { generated, files: addRelatedImages(polishedFiles, relatedImages), provider: provider.name };
     } catch (error) {
       console.warn(`${provider.name} failed:`, error?.message || error);
@@ -345,22 +347,30 @@ app.post("/api/generate", generateLimiter, async (req, res) => {
   if (prompt.trim().length > 6000) {
     return res.status(400).json({ error: "Your project description is too long (maximum 6,000 characters)." });
   }
-  if (typeof projectType !== "string" || projectType.length > 40 || !["Website","Full-stack web app"].includes(projectType)) {
+  if (typeof projectType !== "string" || projectType.length > 40 || !["Website","Product dashboard","Full-stack web app"].includes(projectType)) {
     return res.status(400).json({ error: "Invalid project type." });
   }
+  const { files: existing, error: filesError } = readExistingFiles(req.body?.files);
+  if (filesError) return res.status(400).json({ error: filesError });
   if (!configuredProviders().length) {
     return res.status(503).json({ error: "No AI API keys are configured. Add GEMINI_API_KEY, GROQ_API_KEY or OPENROUTER_API_KEY in Render." });
   }
 
   try {
-    let result = await requestGeneration(prompt.trim(), projectType);
-    let quality = validateGeneratedProject(result.files, { prompt: prompt.trim(), projectType });
+    const check = (files) => validateGeneratedProject(files, { prompt: prompt.trim(), projectType });
+    // When updating, only problems the update introduced count as failures.
+    const known = new Set(existing ? check(existing).errors : []);
+    const assess = (files) => {
+      const report = check(files);
+      return { ...report, passed: report.errors.every((item) => known.has(item)) };
+    };
+    let result = await requestGeneration(prompt.trim(), projectType, { existing });
+    let quality = assess(result.files);
     if (!quality.passed) {
       console.warn("Generated project failed quality checks; requesting one targeted repair:", quality.errors);
-      const repairBrief = prompt.trim() + "\n\nAUTOMATED QUALITY CHECK FAILURES:\n- " + quality.errors.join("\n- ") +
-        "\nReturn the complete corrected project. Do not remove valid pages or files. Fix all missing pages and broken internal links.";
-      result = await requestGeneration(repairBrief, projectType, true);
-      quality = validateGeneratedProject(result.files, { prompt: prompt.trim(), projectType });
+      const repairBrief = prompt.trim() + "\n\nAUTOMATED QUALITY CHECK FAILURES:\n- " + quality.errors.join("\n- ");
+      result = await requestGeneration(repairBrief, projectType, { existing: result.files, repair: true });
+      quality = assess(result.files);
     }
     if (!quality.passed) {
       return res.status(502).json({

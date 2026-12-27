@@ -8,7 +8,8 @@ RIZQEN STUDIO is a browser-based workspace for generating, editing, previewing a
 ## Current capabilities
 
 - Prompt-based AI project generation through configured Gemini, Groq and OpenRouter providers.
-- Website and full-stack web-app generation modes.
+- Website, product dashboard and full-stack web-app generation modes.
+- AI updates to the current project that change only the files needed.
 - Live HTML preview with desktop, tablet and mobile viewport sizes.
 - Source editor for HTML, CSS and JavaScript.
 - Multiple HTML pages within a project.
@@ -38,11 +39,11 @@ npm start
 
 Set at least one provider key in the server environment. Never put provider keys in frontend code or commit them to Git.
 
-- `GEMINI_API_KEY` (optional `GEMINI_MODEL`, defaults to `gemini-3.5-flash-lite`)
+- `GEMINI_API_KEY` (optional `GEMINI_MODEL`, defaults to `gemini-3.8-flash`, falling back to `gemini-3.5-flash-lite`)
 - `GROQ_API_KEY` (optional `GROQ_MODEL`, defaults to `openai/gpt-oss-120b`)
 - `OPENROUTER_API_KEY` (optional `OPENROUTER_MODEL`, defaults to `openrouter/free`)
 
-`AI_PROVIDER_TIMEOUT_MS` controls the timeout per provider (default 45,000 ms). Free provider quotas and availability are controlled by those providers and are not unlimited.
+`AI_PROVIDER_TIMEOUT_MS` controls the timeout per provider (default 150,000 ms). Free provider quotas and availability are controlled by those providers and are not unlimited.
 
 ## Accounts and cloud saving (optional)
 

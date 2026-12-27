@@ -19,7 +19,7 @@ export function normalizeFiles(input) {
     .map((file) => {
       let filePath = file.path.trim().replace(/^\.\//, "").replace(/\\/g, "/");
       filePath = sharedAssetName(filePath);
-      return { path: filePath, content: file.content.slice(0, 60000) };
+      return { path: filePath, content: file.content.slice(0, 150000) };
     })
     .filter((file) => file.path && !file.path.startsWith("/") && !file.path.split("/").includes("..") && !file.path.includes(":"))
     .filter((file) => { const key = file.path.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; })
