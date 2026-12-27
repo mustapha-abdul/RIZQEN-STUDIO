@@ -1,0 +1,63 @@
+.lp{min-height:100vh;background:#0d1526;color:#eef3fc;overflow-x:hidden;font-family:'DM Sans',sans-serif}
+.lp h1,.lp h2,.lp h3{font-family:Manrope,'DM Sans',sans-serif;margin:0}
+.lp button{border:0;font-weight:700;transition:transform .2s,box-shadow .2s,background .2s,color .2s}
+.lp button:hover{transform:translateY(-2px)}
+.lp button:focus-visible,.lp input:focus-visible{outline:2px solid #e5b94f;outline-offset:2px}
+.lp-nav{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px max(16px,calc((100% - 1120px)/2));background:#0d1526e6;backdrop-filter:blur(12px);border-bottom:1px solid #ffffff14}
+.lp-brand{font:800 17px Manrope,sans-serif;white-space:nowrap}.lp-brand em{font-style:normal;color:#e5b94f}.lp-brand i{font-style:normal;color:#7ea2ff}
+.lp-nav nav{display:flex;gap:6px}
+.lp-nav button{background:none;color:#c3cee2;padding:9px 12px;border-radius:8px;font-size:14px}
+.lp-nav .lp-cta,.lp-form button,.lp-end button{background:linear-gradient(110deg,#315fd5,#d3a43b);color:#fff}
+.lp-hero{position:relative;display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center;max-width:1120px;margin:0 auto;padding:72px 16px}
+.lp-hero:before{content:"";position:absolute;width:520px;height:520px;left:-160px;top:-120px;border-radius:50%;background:radial-gradient(#315fd555,transparent 68%);animation:lp-drift 12s ease-in-out infinite alternate;pointer-events:none}
+.lp-copy{position:relative;animation:lp-up .7s both}
+.lp-kicker{color:#e5b94f;font-weight:700;margin:0 0 14px}
+.lp h1{font-size:clamp(34px,5.4vw,60px);line-height:1.08}
+.lp h1 span{background:linear-gradient(100deg,#7ea2ff,#e5b94f,#7ea2ff);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lp-shine 7s linear infinite}
+.lp-lead{font-size:18px;line-height:1.65;color:#b6c2da;max-width:500px}
+.lp-form{display:flex;gap:8px;padding:7px;background:#ffffff12;border:1px solid #ffffff24;border-radius:12px;max-width:520px}
+.lp-form input{flex:1;min-width:0;border:0;background:none;color:#fff;font-size:16px;padding:0 10px}
+.lp-form button,.lp-end button{padding:13px 18px;border-radius:9px;font-size:15px;white-space:nowrap}
+.lp-demo{position:relative;min-width:0;text-align:center;animation:lp-up .7s .15s both}
+.lp-window{background:#fff;color:#17243a;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px #0008;text-align:left}
+.lp-bar{display:flex;align-items:center;gap:6px;padding:11px 14px;background:#edf1f7}.lp-bar b{width:9px;height:9px;border-radius:50%;background:#c4ccda}.lp-bar span{margin-left:10px;font-size:12px;color:#66758a}
+.lp-screen{padding:28px;height:300px}.lp-screen>*{animation:lp-up .55s both}.lp-screen>:nth-child(2){animation-delay:.08s}.lp-screen>:nth-child(3){animation-delay:.16s}.lp-screen>:nth-child(4){animation-delay:.24s}.lp-screen>:nth-child(5){animation-delay:.32s}
+.lp-screen h3{font-size:28px;margin:14px 0}
+.lp-line{height:9px;border-radius:9px;background:#e4e9f2;width:75%}.lp-short{width:30%;background:var(--accent)}
+.lp-pill{width:120px;height:34px;border-radius:8px;background:var(--accent);margin:20px 0}
+.lp-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.lp-cards div{height:80px;border-radius:10px;background:#f1f4fa;border-top:4px solid var(--accent)}
+.lp-note{font-size:12px;color:#8e9bb5;margin:12px 0 8px}
+.lp-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.lp-tabs button{background:#ffffff12;color:#c3cee2;border-radius:20px;padding:9px 14px;font-size:13px}.lp-tabs button.on{background:#fff;color:#17243a}
+.lp-use{margin-top:12px;background:none;color:#e5b94f;padding:8px}
+.lp-section{max-width:1120px;margin:0 auto;padding:64px 16px;scroll-margin-top:60px}
+.lp-section h2,.lp-end h2{font-size:clamp(26px,3.4vw,38px);text-align:center;margin-bottom:36px}
+.lp-grid,.lp-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0;padding:0;list-style:none}
+.lp-grid article,.lp-steps li{background:#ffffff0d;border:1px solid #ffffff17;border-radius:14px;padding:22px}
+.lp-grid article:hover{border-color:#7ea2ff88;background:#ffffff14}
+.lp-grid h3,.lp-steps h3{font-size:18px;margin-bottom:8px}.lp-grid p,.lp-steps p{margin:0;color:#aebbd4;line-height:1.6}
+.lp-steps b{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#e5b94f;color:#17243a;margin-bottom:14px}
+.lp-end{max-width:1088px;margin:40px auto;padding:52px 20px;text-align:center;border-radius:20px;background:linear-gradient(135deg,#1c3679,#2b2a52)}
+.lp-foot{text-align:center;padding:28px 16px;color:#7f8ca6;font-size:13px}
+.lp .lp-reveal{opacity:0;transform:translateY(24px);transition:opacity .6s var(--delay,0ms),transform .6s var(--delay,0ms),border-color .2s,background .2s}
+.lp .lp-reveal.is-in{opacity:1;transform:none}
+@media(max-width:860px){.lp-hero{grid-template-columns:1fr;padding:44px 16px;gap:36px}.lp-grid,.lp-steps{grid-template-columns:1fr 1fr}.lp-end{margin:30px 16px}}
+@media(max-width:560px){.lp-grid,.lp-steps{grid-template-columns:1fr}.lp-nav nav button:not(.lp-cta){display:none}.lp-form{flex-direction:column}.lp-form input{padding:12px 10px}.lp-screen{padding:20px;height:270px}.lp-screen h3{font-size:22px}}
+@keyframes lp-up{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes lp-shine{to{background-position:200% 0}}
+@keyframes lp-drift{to{transform:translate(120px,80px)}}
+
+/* Studio transitions */
+.studio-shell{animation:lp-up .4s backwards}
+.studio .settings>*{animation:studio-in .32s backwards}
+.studio .canvas{animation:studio-in .4s backwards}
+.studio button{transition:transform .15s,background-color .2s,border-color .2s,box-shadow .2s,color .2s}
+.studio button:not(:disabled):hover{filter:brightness(1.05)}
+.studio button:not(:disabled):active{transform:scale(.97)}
+.studio .toast,.studio .modal{animation:studio-in .25s backwards}
+.studio .identity{cursor:pointer}
+@keyframes studio-in{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){
+  .lp *,.lp *:before,.studio-shell,.studio *{animation:none!important;transition:none!important}
+  .lp .lp-reveal{opacity:1;transform:none}
+}
