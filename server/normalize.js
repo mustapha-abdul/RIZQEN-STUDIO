@@ -41,6 +41,9 @@ export function normalizeFiles(input) {
         const shared = sharedAssetName(ref.replace(/^(?:\.{1,2}\/|\/)+/, ""));
         return shared === "styles.css" || shared === "app.js" ? start + shared + quote : match;
       });
+    if (!/<meta[^>]*name=["']?viewport/i.test(page.content)) {
+      page.content = page.content.replace(/<head(\s[^>]*)?>/i, '$&<meta name="viewport" content="width=device-width,initial-scale=1">');
+    }
     if (!/<link[^>]*styles\.css[^>]*>/i.test(page.content)) {
       page.content = page.content.replace(/<\/head>/i, '<link rel="stylesheet" href="styles.css"></head>');
     }
