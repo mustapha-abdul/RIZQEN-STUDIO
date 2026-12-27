@@ -92,3 +92,6 @@
 @keyframes nx-float{to{translate:0 -6px}}
 @keyframes nx-blink{to{opacity:.25}}
 @media(prefers-reduced-motion:reduce){.nx *{animation:none!important;transition:none!important}}
+.nx-composer .nx-mode{gap:4px;margin-bottom:8px}
+.nx .nx-mode button{border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:12px;color:var(--muted)}
+.nx .nx-mode button[aria-pressed="true"]{background:#5b2bbd;border-color:#8b5cf6;color:#fff}

@@ -6,6 +6,7 @@ import"./styles.css";
 import Account from"./Account.jsx";
 import{Logo}from"./Brand.jsx";
 import Landing from"./Landing.jsx";
+import{wantsNewSite}from"./intent.js";
 import"./dashboard.css";
 const sections=["Header & Navigation","Hero Banner","Feature Grid","Stats & Metrics","Testimonials","Pricing Table","Contact Form","Footer"];
 const starter='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>New project</title><link rel="stylesheet" href="styles.css"></head><body><header class="site-header"><a class="brand" href="#">harbor<span>&amp;co</span></a><nav id="main-nav"><a href="#features">Services</a><a href="#about">About</a><a href="#contact">Contact</a></nav><button class="menu-toggle" id="menu-toggle" aria-label="Toggle menu">Menu</button></header><main><section class="hero"><p class="eyebrow">Your business, online</p><h1>Good work deserves to be <em>seen.</em></h1><p class="lead">Tell visitors what you do, why it matters and how to reach you. Replace this with your own words.</p><a class="button" href="#contact">Start a conversation</a></section><section class="features" id="features"><article class="big"><span>01</span><h3>What you offer</h3><p>Describe your main product or service and who it helps.</p></article><article class="lime"><span>02</span><h3>How it works</h3><p>Explain the steps from first hello to finished job.</p></article><article><span>03</span><h3>Why choose you</h3><p>Share what makes your work different.</p></article></section><section class="intro" id="about"><h2>A short story about your business belongs here.</h2><p>When did you start, what do you care about and what can customers expect?</p></section><section class="contact" id="contact"><h2>Let us talk.</h2><form id="contact-form"><input required name="name" placeholder="Your name"><input required type="email" name="email" placeholder="Email address"><textarea name="message" placeholder="Tell us what you need"></textarea><button class="button">Send message</button><p id="form-status" role="status"></p></form></section></main><footer>&copy; <span id="year"></span> Harbor &amp; Co</footer><script src="app.js"></script></body></html>';
@@ -63,29 +64,35 @@ function App(){
  useEffect(()=>{for(let keep=recent.length;keep>=0;keep--){try{localStorage.setItem("rizqen-studio-recent",JSON.stringify(recent.slice(0,keep)));return}catch{}}},[recent]);
  const untouched=files.length===initialFiles.length&&files.every(f=>initialFiles.some(x=>x.path===f.path&&x.content===f.content));
  const hasProject=!fresh&&!untouched;
+ const[mode,setMode]=useState(null);
+ const editing=hasProject&&(mode?mode==="edit":!wantsNewSite(prompt));
  function saveFiles(next){setHistory(h=>[...h.slice(-29),files]);setFuture([]);setFiles(next)}
  function editFile(path,value){saveFiles(files.map(f=>f.path===path?{...f,content:value}:f))}
  async function generate(){
   const text=prompt.trim();if(generating)return;
   if(text.length<8){notify("Describe what you want in at least 8 characters.");return}
-  const update=hasProject;
+  const update=editing,startingOver=!update&&hasProject,previous=chat,previousId=chatId;
   setGenerating(true);setProgress(update?"Updating your project…":"Designing your pages and writing the code…");setChat(c=>[...c,{role:"user",text}]);setPrompt("");
   try{
    const r=await fetch("/api/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:text,projectType,files:update?files:undefined})});
    const d=await r.json().catch(()=>({error:"The generation service returned an unreadable response."}));
    if(!r.ok)throw Error(d.error||"Generation failed. Please try again.");
    if(!Array.isArray(d.files)||!d.files.some(f=>f.path==="index.html"))throw Error("The generator did not return a complete website.");
-   saveFiles(d.files);setFresh(false);
+   saveFiles(d.files);setFresh(false);setMode(null);
    if(!update){setCloudId(null);setAssets([]);setProject(d.projectName||"New project");setProjectNameInput(d.projectName||"New project")}
    setProvider(d.provider||"AI provider");setActivePage(0);setPreviewStack([0]);setPreviewStackPos(0);setCodeTab("index.html");setProgress("Project ready");setPreviewOpen(true);
    const checks=d.quality?.checks;
-   setChat(c=>[...c,{role:"ai",text:(d.summary||"Your website is ready.")+(checks?" ("+checks.filter(x=>x.passed).length+"/"+checks.length+" checks passed)":"")}]);
+   const answer={role:"ai",text:(d.summary||"Your website is ready.")+(checks?" ("+checks.filter(x=>x.passed).length+"/"+checks.length+" checks passed)":"")};
+   if(startingOver){
+    /* A different site gets its own chat, so the earlier one stays in Recent. */
+    setRecent(list=>list.map(x=>x.id===previousId?{...x,chat:previous}:x));setChatId(newId());setChat([{role:"user",text},answer]);
+   }else setChat(c=>[...c,answer]);
   }catch(e){setProgress("Generation failed");setPrompt(text);setChat(c=>[...c,{role:"ai",failed:true,text:e.message}])}
   finally{setGenerating(false)}
  }
  function resetProject(){setFiles(initialFiles);setCloudId(null);setProject("Untitled Site");setProjectNameInput("Untitled Site");setActivePage(0);setPreviewStack([0]);setPreviewStackPos(0);setCodeTab("index.html");setAssets([]);setHistory([]);setFuture([])}
- function newChat(){if(generating)return;if(!chat.length&&!untouched&&!confirm("Start a new chat? Your current project has not been saved to Recent. Export a ZIP first if you need it."))return;resetProject();setChat([]);setChatId(newId());setFresh(false);setPrompt("");setActive("AI Prompt");setPreviewOpen(false);setMenu(false)}
- function openRecent(item){if(generating)return;setFiles(item.files);setAssets(item.assets||[]);setProject(item.title);setProjectNameInput(item.title);setProjectType(item.projectType||"Website");setChat(item.chat);setChatId(item.id);setFresh(false);setPrompt("");setCloudId(null);setHistory([]);setFuture([]);setActivePage(0);setPreviewStack([0]);setPreviewStackPos(0);setCodeTab("index.html");setActive("AI Prompt");setMenu(false)}
+ function newChat(){if(generating)return;setMode(null);if(!chat.length&&!untouched&&!confirm("Start a new chat? Your current project has not been saved to Recent. Export a ZIP first if you need it."))return;resetProject();setChat([]);setChatId(newId());setFresh(false);setPrompt("");setActive("AI Prompt");setPreviewOpen(false);setMenu(false)}
+ function openRecent(item){if(generating)return;setMode(null);setFiles(item.files);setAssets(item.assets||[]);setProject(item.title);setProjectNameInput(item.title);setProjectType(item.projectType||"Website");setChat(item.chat);setChatId(item.id);setFresh(false);setPrompt("");setCloudId(null);setHistory([]);setFuture([]);setActivePage(0);setPreviewStack([0]);setPreviewStackPos(0);setCodeTab("index.html");setActive("AI Prompt");setMenu(false)}
  function openCloudProject(p){setFiles(p.files);setAssets(p.assets||[]);setProject(p.name);setProjectNameInput(p.name);setCloudId(p.id);setHistory([]);setFuture([]);setQualityReport(null);setActivePage(0);setPreviewStack([0]);setPreviewStackPos(0);setCodeTab("index.html");setChat([]);setChatId(newId());setFresh(false);setPreviewOpen(true);setActive("AI Prompt");notify("Project opened.")}
  async function exportZip(){const zip=new JSZip();files.forEach(f=>zip.file(f.path,f.content));assets.forEach(a=>zip.file("assets/"+a.name,a.data.split(",")[1]||"","base64"));zip.file("README.txt","Created with RIZQEN STUDIO. Open index.html to preview.\\nBackend code is included when generated as a full-stack project.");const blob=await zip.generateAsync({type:"blob"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=(project.toLowerCase().replace(/[^a-z0-9]+/g,"-")||"rizqen-project")+".zip";a.click();URL.revokeObjectURL(url);notify("Complete project ZIP downloaded.")}
  function addPage(){const name=window.prompt("Name your new page:")?.trim().slice(0,40);if(!name)return;const path=name.toLowerCase().replace(/[^a-z0-9]+/g,"-")+".html";if(files.some(f=>f.path===path)){notify("A page with that name already exists.");return}saveFiles([...files,{path,content:html.replace(/<title>.*?<\/title>/i,"<title>"+name+"</title>")}]);setActivePage(pageNames.length);setCodeTab(path);notify("Page created.")}
@@ -138,6 +145,7 @@ function App(){
      </div>}
    </div>
    <form className="nx-composer" onSubmit={e=>{e.preventDefault();generate()}}>
+    {hasProject&&<div className="nx-mode" role="group" aria-label="What should the AI do?"><button type="button" aria-pressed={editing} onClick={()=>setMode("edit")}>Edit this site</button><button type="button" aria-pressed={!editing} onClick={()=>setMode("new")}>Make a new site</button></div>}
     <textarea value={prompt} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia("(pointer:fine)").matches){e.preventDefault();generate()}}} placeholder={hasProject?"Ask for a change…":"Describe your website…"} aria-label="Message" maxLength={6000}/>
     <div><button type="button" className="nx-chip" onClick={()=>openTool("Assets")}><Paperclip size={14}/> Images</button><button type="button" className="nx-chip" onClick={()=>openTool("Code")}><Code2 size={14}/> Code</button><button type="submit" className="nx-send" aria-label="Send" disabled={generating||!prompt.trim()}><Send size={16}/></button></div>
    </form>
