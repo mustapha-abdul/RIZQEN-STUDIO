@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./landing.css";
+import { Logo } from "./Brand.jsx";
 
 const DEMOS = [
   { label: "Car dealership", type: "Website", idea: "A car dealership website with a car showroom, details for each car, and a test-drive booking form.", url: "drivehouse", title: "Find your next car", accent: "#e0533d" },
@@ -50,7 +51,7 @@ export default function Landing({ onStart }) {
 
   return <div className="lp" ref={root}>
     <header className="lp-nav">
-      <span className="lp-brand"><em>✦</em> RIZQEN <i>STUDIO</i></span>
+      <span className="lp-brand"><Logo />RIZQEN <i>STUDIO</i></span>
       <nav>
         <button onClick={() => scrollTo("features")}>Features</button>
         <button onClick={() => scrollTo("how")}>How it works</button>
@@ -65,26 +66,23 @@ export default function Landing({ onStart }) {
           <h1>Describe your business. <span>Get a website.</span></h1>
           <p className="lp-lead">RIZQEN STUDIO turns a short description into pages you can preview, change and download.</p>
           <form className="lp-form" onSubmit={start}>
-            <input value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="A website for my bakery…" aria-label="Describe your website" maxLength={2000} />
+            <textarea value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="A website for my bakery…" aria-label="Describe your website" maxLength={2000} />
             <button type="submit">Start building →</button>
           </form>
         </div>
 
         <div className="lp-demo" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+          <div className="lp-tabs">
+            {DEMOS.map((item, i) => <button key={item.label} className={i === demo ? "on" : ""} onClick={() => { setDemo(i); setPaused(true); }}>{item.label}</button>)}
+          </div>
           <div className="lp-window" style={{ "--accent": current.accent }}>
             <div className="lp-bar"><b /><b /><b /><span>{current.url}.example</span></div>
             <div className="lp-screen" key={demo}>
-              <div className="lp-line lp-short" />
-              <h3>{current.title}</h3>
-              <div className="lp-line" />
-              <div className="lp-pill" />
+              <div><div className="lp-line lp-short" /><h3>{current.title}</h3><div className="lp-line" /><div className="lp-pill" /></div>
               <div className="lp-cards"><div /><div /><div /></div>
             </div>
           </div>
           <p className="lp-note">Illustration. Tap an example to try it.</p>
-          <div className="lp-tabs">
-            {DEMOS.map((item, i) => <button key={item.label} className={i === demo ? "on" : ""} onClick={() => { setDemo(i); setPaused(true); }}>{item.label}</button>)}
-          </div>
           <button className="lp-use" onClick={() => onStart({ prompt: current.idea, projectType: current.type })}>Build this example</button>
         </div>
       </section>
