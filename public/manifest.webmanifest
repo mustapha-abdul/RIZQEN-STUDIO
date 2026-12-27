@@ -1,0 +1,9 @@
+{
+  "name": "RIZQEN Planner",
+  "short_name": "Planner",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0b17",
+  "theme_color": "#0c0b17",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
