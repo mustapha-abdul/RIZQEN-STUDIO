@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { dayKey, emptyData, laterTasks, readData, shiftDay, streak, todayTasks, toggleDay } from "./planner.js";
+import { dayKey, emptyData, readData, shiftDay, streak, toggleDay } from "./planner.js";
 import Savings, { download } from "./Savings.jsx";
 import "./styles.css";
 
@@ -10,19 +10,16 @@ const load = () => { try { return readData(localStorage.getItem(STORE)) || empty
 
 const ICONS = {
   Today: "M12 3v2m0 14v2M5 5l1.5 1.5m11 11L19 19M3 12h2m14 0h2M5 19l1.5-1.5m11-11L19 5M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
-  Tasks: "M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
   Habits: "M12 3c1 4 6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 2-5 1-9",
   Savings: "M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h11v3M16 13h.5",
   Notes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"
 };
 const Icon = ({ name }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-function AddForm({ placeholder, onAdd, withDate, today }) {
+function AddForm({ placeholder, onAdd }) {
   const [text, setText] = useState("");
-  const [due, setDue] = useState("");
-  return <form className="add" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; onAdd(text.trim(), due || today); setText(""); setDue(""); }}>
+  return <form className="add" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; onAdd(text.trim()); setText(""); }}>
     <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={200} />
-    {withDate && <input type="date" value={due || today} min={today} onChange={(e) => setDue(e.target.value)} aria-label="Due date" />}
     <button type="submit">Add</button>
   </form>;
 }
@@ -48,22 +45,13 @@ function App() {
   }, []);
 
   const change = (key, make) => setData((d) => ({ ...d, [key]: make(d[key]) }));
-  const addTask = (title, due) => change("tasks", (list) => [...list, { id: newId(), title, due, doneOn: null }]);
   const addHabit = (name) => change("habits", (list) => [...list, { id: newId(), name, done: [] }]);
 
-  const tasks = todayTasks(data.tasks, today);
-  const later = laterTasks(data.tasks, today);
-  const finished = data.tasks.filter((t) => t.doneOn && t.doneOn !== today);
-  const total = tasks.length + data.habits.length;
-  const done = tasks.filter((t) => t.doneOn).length + data.habits.filter((h) => h.done.includes(today)).length;
+  const total = data.habits.length;
+  const done = data.habits.filter((h) => h.done.includes(today)).length;
   const percent = total ? Math.round((done / total) * 100) : 0;
   const best = Math.max(0, ...data.habits.map((h) => streak(h.done, today)));
   const hour = new Date().getHours();
-
-  const taskRow = (t) => <li key={t.id} className={t.doneOn ? "done" : ""}>
-    <label><input type="checkbox" checked={Boolean(t.doneOn)} onChange={() => change("tasks", (list) => list.map((x) => x.id === t.id ? { ...x, doneOn: x.doneOn ? null : today } : x))} /><span>{t.title}{!t.doneOn && t.due !== today && <small className={t.due < today ? "late" : ""}>{t.due < today ? "Overdue · " : ""}{t.due}</small>}</span></label>
-    <button className="remove" aria-label={"Delete " + t.title} onClick={() => change("tasks", (list) => list.filter((x) => x.id !== t.id))}>✕</button>
-  </li>;
 
   const habitRow = (h, detailed) => <li key={h.id} className={h.done.includes(today) ? "done" : ""}>
     <label><input type="checkbox" checked={h.done.includes(today)} onChange={() => change("habits", (list) => list.map((x) => x.id === h.id ? { ...x, done: toggleDay(x.done, today) } : x))} /><span>{h.name}<small>{streak(h.done, today)} day streak</small></span></label>
@@ -100,28 +88,15 @@ function App() {
         </header>
         <section className="summary">
           <div className="ring" style={{ "--p": percent }}><b>{percent}%</b></div>
-          <div><b>{total ? done + " of " + total + " done" : "Nothing planned yet"}</b><p>{total && done === total ? "All done. Well done!" : best ? "Best current streak: " + best + (best === 1 ? " day" : " days") : "Add a task or habit to begin."}</p></div>
+          <div><b>{total ? done + " of " + total + " done" : "Nothing planned yet"}</b><p>{total && done === total ? "All done. Well done!" : best ? "Best current streak: " + best + (best === 1 ? " day" : " days") : total ? "Tick a habit to begin." : "Add a habit to begin."}</p></div>
         </section>
-        <h2>Tasks</h2>
-        <AddForm placeholder="Add a task for today" onAdd={addTask} today={today} />
-        <ul>{tasks.map(taskRow)}</ul>
         <h2>Habits</h2>
         {data.habits.length ? <ul>{data.habits.map((h) => habitRow(h, false))}</ul> : <button className="soft" onClick={() => setTab("Habits")}>Create your first habit</button>}
       </>}
 
-      {tab === "Tasks" && <>
-        <h1>Tasks</h1>
-        <AddForm placeholder="What needs doing?" onAdd={addTask} today={today} withDate />
-        <h2>Today and overdue</h2>
-        {tasks.length ? <ul>{tasks.map(taskRow)}</ul> : <p className="empty">Nothing for today.</p>}
-        <h2>Coming up</h2>
-        {later.length ? <ul>{later.map(taskRow)}</ul> : <p className="empty">Pick a later date to plan ahead.</p>}
-        {finished.length > 0 && <button className="soft" onClick={() => change("tasks", (list) => list.filter((t) => !t.doneOn || t.doneOn === today))}>Clear {finished.length} old completed</button>}
-      </>}
-
       {tab === "Habits" && <>
         <h1>Habits</h1>
-        <AddForm placeholder="New habit, e.g. Drink water" onAdd={addHabit} today={today} />
+        <AddForm placeholder="New habit, e.g. Drink water" onAdd={addHabit} />
         {data.habits.length ? <ul>{data.habits.map((h) => habitRow(h, true))}</ul> : <p className="empty">Tick a habit each day to grow its streak.</p>}
       </>}
 
