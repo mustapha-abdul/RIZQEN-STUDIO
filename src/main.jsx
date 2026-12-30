@@ -1,121 +1,58 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { dayKey, emptyData, readData, shiftDay, streak, toggleDay } from "./planner.js";
-import Savings, { download } from "./Savings.jsx";
 import "./styles.css";
 
-const STORE = "rizqen-planner";
-const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const load = () => { try { return readData(localStorage.getItem(STORE)) || emptyData(); } catch { return emptyData(); } };
-
-const ICONS = {
-  Today: "M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6",
-  Habits: "M12 3c1 4 6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 2-5 1-9",
-  Savings: "M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h11v3M16 13h.5",
-  Notes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"
-};
-const Icon = ({ name }) => <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
-
-function AddForm({ placeholder, onAdd }) {
-  const [text, setText] = useState("");
-  return <form className="add" onSubmit={(e) => { e.preventDefault(); if (!text.trim()) return; onAdd(text.trim()); setText(""); }}>
-    <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={placeholder} maxLength={200} />
-    <button type="submit">Add habit <span aria-hidden="true">＋</span></button>
-  </form>;
+const KEY = "rizqen-personal-money-v1";
+const todayKey = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-"); };
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2);
+const blank = { entries: [], goals: [], budgets: { data: 5000, airtime: 2000, food: 0, transport: 0, other: 0 } };
+function load(){ try { const x=JSON.parse(localStorage.getItem(KEY)); if(x && Array.isArray(x.entries) && Array.isArray(x.goals)) return {...blank,...x,budgets:{...blank.budgets,...x.budgets}}; } catch{} return blank; }
+const money = n => new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(n||0);
+const categories = { data:"Mobile data", airtime:"Airtime", food:"Food", transport:"Transport", other:"Other" };
+const monthKey = () => todayKey().slice(0,7);
+const sum = (rows, fn= x=>x.amount) => rows.reduce((a,x)=>a+fn(x),0);
+function App(){
+ const [data,setData]=useState(load), [tab,setTab]=useState("Overview"), [notice,setNotice]=useState("");
+ const [type,setType]=useState("save"), [amount,setAmount]=useState(""), [category,setCategory]=useState("data"), [note,setNote]=useState(""), [date,setDate]=useState(todayKey());
+ const [goalName,setGoalName]=useState(""), [goalTarget,setGoalTarget]=useState("");
+ const [budget,setBudget]=useState(""), [budgetCategory,setBudgetCategory]=useState("data");
+ useEffect(()=>{ try{localStorage.setItem(KEY,JSON.stringify(data));}catch{setNotice("Storage is full. Export a backup and clear some browser space.");} },[data]);
+ const today=todayKey(), month=monthKey();
+ const savings=data.entries.filter(x=>x.type==="save");
+ const expenses=data.entries.filter(x=>x.type==="expense");
+ const saved=sum(savings), spent=sum(expenses);
+ const todaySaved=sum(savings.filter(x=>x.date===today));
+ const todaySpent=sum(expenses.filter(x=>x.date===today));
+ const monthSpent=sum(expenses.filter(x=>x.date.startsWith(month)));
+ const monthSaved=sum(savings.filter(x=>x.date.startsWith(month)));
+ const dataSpent=sum(expenses.filter(x=>x.date.startsWith(month)&&x.category==="data"));
+ const dataBudget=data.budgets.data||0;
+ const addEntry=e=>{e.preventDefault(); const n=Number(amount.replace(/,/g,"")); if(!Number.isFinite(n)||n<=0){setNotice("Enter an amount greater than zero.");return;} setData(d=>({...d,entries:[...d.entries,{id:uid(),type,amount:n,category:type==="expense"?category:"saving",note:note.trim(),date}]}));setAmount("");setNote("");setNotice(type==="save"?"Savings recorded.":"Expense recorded.");};
+ const addGoal=e=>{e.preventDefault();const n=Number(goalTarget.replace(/,/g,""));if(!goalName.trim()||!Number.isFinite(n)||n<=0){setNotice("Enter a goal name and valid target.");return;}setData(d=>({...d,goals:[...d.goals,{id:uid(),name:goalName.trim(),target:n,created:today}]}));setGoalName("");setGoalTarget("");setNotice("Savings target created.");};
+ const updateBudget=e=>{e.preventDefault();const n=Number(budget.replace(/,/g,""));if(!Number.isFinite(n)||n<0){setNotice("Enter a valid budget.");return;}setData(d=>({...d,budgets:{...d.budgets,[budgetCategory]:n}}));setBudget("");setNotice("Monthly budget updated.");};
+ const remove=id=>{if(confirm("Delete this record?"))setData(d=>({...d,entries:d.entries.filter(x=>x.id!==id)}));};
+ const backup=()=>{const a=document.createElement("a"),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));a.href=url;a.download="rizqen-money-backup-"+today+".json";a.click();URL.revokeObjectURL(url);};
+ const restore=e=>{const f=e.target.files?.[0];e.target.value="";if(!f)return;const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!Array.isArray(x.entries)||!Array.isArray(x.goals))throw Error();if(confirm("Replace the current records with this backup?"))setData({...blank,...x,budgets:{...blank.budgets,...x.budgets}});}catch{setNotice("That backup file is not valid.");}};r.readAsText(f);};
+ const recent=[...data.entries].sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id)).slice(0,8);
+ const pageTitle=tab==="Overview"?"Your money, in focus":tab==="Savings"?"Build your savings":tab==="Spending"?"Know where it goes":"Your records";
+ return <div className="shell">
+  <aside className="side"><div className="brand"><span className="mark">R</span><div><b>RIZQEN</b><small>PERSONAL</small></div></div><p className="nav-caption">MY FINANCES</p>{["Overview","Savings","Spending","History"].map((t,i)=><button key={t} className={tab===t?"selected":""} onClick={()=>setTab(t)}><span className="nav-icon">{["⌂","↗","↘","▤"][i]}</span>{t}</button>)}<div className="side-bottom"><span className="live-dot"/>Private space · This device</div></aside>
+  <main><header className="top"><div className="mobile-brand"><span className="mark">R</span><b>RIZQEN <i>PERSONAL</i></b></div><div className="top-date">{new Date().toLocaleDateString("en-NG",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</div></header>
+  {notice&&<div className="notice" role="status">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
+  <section className="heading"><div><p className="kicker">PERSONAL FINANCE TRACKER</p><h1>{pageTitle}<em>.</em></h1><p className="muted">Small, consistent decisions add up.</p></div><div className="private-tag">● ONLY YOU</div></section>
+  {tab==="Overview"&&<>
+   <section className="hero-balance"><div><p className="kicker">TOTAL SAVED SO FAR</p><strong>{money(saved)}</strong><p>Across all your savings records</p></div><div className="hero-orbit">₦</div></section>
+   <div className="stats"><article><span>Saved today</span><b>{money(todaySaved)}</b><small>Today's contributions</small></article><article><span>Spent today</span><b>{money(todaySpent)}</b><small>Today's expenses</small></article><article><span>Spent this month</span><b>{money(monthSpent)}</b><small>{month}</small></article></div>
+   <div className="columns"><section className="card"><div className="card-head"><div><p className="kicker">QUICK ENTRY</p><h2>Record money</h2></div></div><form className="form" onSubmit={addEntry}><div className="segmented"><button type="button" className={type==="save"?"active":""} onClick={()=>setType("save")}>＋ Save money</button><button type="button" className={type==="expense"?"active":""} onClick={()=>setType("expense")}>− Add expense</button></div><label>Amount (₦)<input value={amount} onChange={e=>setAmount(e.target.value)} inputMode="decimal" placeholder="e.g. 2,000" required/></label>{type==="expense"&&<label>Expense category<select value={category} onChange={e=>setCategory(e.target.value)}>{Object.entries(categories).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>}<label>Date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label><label>Note (optional)<input value={note} onChange={e=>setNote(e.target.value)} placeholder={type==="expense"?"e.g. 2GB weekly plan":"e.g. money from work"}/></label><button className="gold-button">Save record <span>→</span></button></form></section>
+   <section className="card"><div className="card-head"><div><p className="kicker">MONTHLY DATA SPEND</p><h2>Mobile data</h2></div><span className="data-symbol">◉</span></div><div className="data-total">{money(dataSpent)}</div><p className="muted">Spent on data this month</p><div className="budget-track"><i style={{width:(dataBudget?Math.min(100,dataSpent/dataBudget*100):0)+"%"}}/></div><div className="budget-line"><span>Budget {money(dataBudget)}</span><b className={dataSpent>dataBudget?"over":""}>{dataBudget?money(Math.max(0,dataBudget-dataSpent))+" left": "No budget set"}</b></div><p className="small-note">{dataBudget&&dataSpent>dataBudget?"You've passed your monthly data budget.":"Track every bundle purchase to understand your data spending."}</p><button className="outline-button" onClick={()=>setTab("Spending")}>Manage spending →</button></section></div>
+   <section className="card recent-card"><div className="card-head"><div><p className="kicker">LATEST ACTIVITY</p><h2>Recent records</h2></div><button className="link-button" onClick={()=>setTab("History")}>View all →</button></div>{recent.length?recent.map(x=><Entry key={x.id} item={x} remove={remove}/>):<div className="empty">Your savings and expenses will appear here when you add your first record.</div>}</section>
+  </>}
+  {tab==="Savings"&&<><div className="stats"><article><span>Total saved</span><b>{money(saved)}</b></article><article><span>Saved today</span><b>{money(todaySaved)}</b></article><article><span>This month</span><b>{money(monthSaved)}</b></article></div><div className="columns"><section className="card"><p className="kicker">SET A TARGET</p><h2>Create savings goal</h2><form className="form" onSubmit={addGoal}><label>What are you saving for?<input value={goalName} onChange={e=>setGoalName(e.target.value)} placeholder="e.g. Laptop" required/></label><label>Target amount (₦)<input value={goalTarget} onChange={e=>setGoalTarget(e.target.value)} inputMode="decimal" placeholder="e.g. 700,000" required/></label><button className="gold-button">Create goal →</button></form></section><section className="card"><p className="kicker">YOUR SAVING HABIT</p><h2>Keep showing up</h2><p className="muted">Record each contribution, even if it is small. Your history will show your progress over time.</p><div className="mini-stat"><b>{savings.length}</b><span>contributions recorded</span></div></section></div><section className="card"><div className="card-head"><div><p className="kicker">YOUR TARGETS</p><h2>Savings goals</h2></div></div>{data.goals.length?data.goals.map(g=>{const amountSaved=sum(savings.filter(x=>x.goalId===g.id));const p=Math.min(100,Math.round(amountSaved/g.target*100));return <div className="goal" key={g.id}><div className="goal-top"><div><b>{g.name}</b><small>{money(amountSaved)} saved of {money(g.target)}</small></div><strong>{p}%</strong></div><div className="budget-track"><i style={{width:p+"%"}}/></div><div className="goal-foot"><span>{money(Math.max(0,g.target-amountSaved))} remaining</span><button className="delete-link" onClick={()=>{if(confirm("Delete this goal?"))setData(d=>({...d,goals:d.goals.filter(x=>x.id!==g.id)}));}}>Delete</button></div></div>}):<div className="empty">Create your first target above. Your saved total is still tracked even without a goal.</div>}</section></>}
+  {tab==="Spending"&&<><div className="stats"><article><span>Spent today</span><b>{money(todaySpent)}</b></article><article><span>Spent this month</span><b>{money(monthSpent)}</b></article><article><span>Data this month</span><b>{money(dataSpent)}</b></article></div><section className="card"><p className="kicker">MONTHLY LIMITS</p><h2>Set spending budgets</h2><form className="budget-form" onSubmit={updateBudget}><label>Category<select value={budgetCategory} onChange={e=>setBudgetCategory(e.target.value)}>{Object.entries(categories).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label><label>Monthly budget (₦)<input value={budget} onChange={e=>setBudget(e.target.value)} inputMode="decimal" placeholder={String(data.budgets[budgetCategory]||0)}/></label><button className="gold-button">Update budget</button></form>{Object.entries(categories).map(([k,v])=>{const used=sum(expenses.filter(x=>x.date.startsWith(month)&&x.category===k));const limit=data.budgets[k]||0;return <div className="budget-row" key={k}><div><b>{v}</b><span>{money(used)} spent · {limit?money(limit)+" budget":"No limit"}</span></div><div className="budget-track"><i className={limit&&used>limit?"exceeded":""} style={{width:limit?Math.min(100,used/limit*100)+"%":"0%"}}/></div></div>})}</section><section className="card"><p className="kicker">SPENDING BREAKDOWN</p><h2>Where your money goes</h2>{Object.entries(categories).map(([k,v])=>{const n=sum(expenses.filter(x=>x.date.startsWith(month)&&x.category===k));return <div className="breakdown" key={k}><span>{v}</span><b>{money(n)}</b></div>})}</section></>}
+  {tab==="History"&&<section className="card"><div className="card-head"><div><p className="kicker">ALL TRANSACTIONS</p><h2>Your history</h2></div></div>{data.entries.length?[...data.entries].sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id)).map(x=><Entry key={x.id} item={x} remove={remove}/>):<div className="empty">No records yet. Add your first saving or expense from Overview.</div>}</section>}
+  <footer className="footer"><span>RIZQEN PERSONAL</span><span>Stored privately in this browser</span><div className="backup-actions"><button onClick={backup}>Export backup</button><label className="restore-label">Restore backup<input type="file" accept=".json,application/json" onChange={restore}/></label></div></footer>
+  </main>
+ </div>;
 }
-
-function App() {
-  const [data, setData] = useState(load);
-  const [tab, setTab] = useState("Today");
-  const [today, setToday] = useState(dayKey);
-  const [message, setMessage] = useState("");
-  const file = useRef(null);
-
-  useEffect(() => {
-    try { localStorage.setItem(STORE, JSON.stringify(data)); }
-    catch { setMessage("This browser is not saving your data. Check private mode or free some space."); }
-  }, [data]);
-
-  useEffect(() => {
-    const check = () => setToday(dayKey());
-    const timer = setInterval(check, 60000);
-    document.addEventListener("visibilitychange", check);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
-  }, []);
-
-  const change = (key, make) => setData((d) => ({ ...d, [key]: make(d[key]) }));
-  const addHabit = (name) => change("habits", (list) => [...list, { id: newId(), name, done: [] }]);
-
-  const total = data.habits.length;
-  const done = data.habits.filter((h) => h.done.includes(today)).length;
-  const percent = total ? Math.round((done / total) * 100) : 0;
-  const best = Math.max(0, ...data.habits.map((h) => streak(h.done, today)));
-  const hour = new Date().getHours();
-
-  const habitRow = (h, detailed) => <li key={h.id} className={h.done.includes(today) ? "done" : ""}>
-    <label><input type="checkbox" checked={h.done.includes(today)} onChange={() => change("habits", (list) => list.map((x) => x.id === h.id ? { ...x, done: toggleDay(x.done, today) } : x))} /><span>{h.name}<small>{streak(h.done, today)} day streak</small></span></label>
-    {detailed && <>
-      <div className="week" aria-label="Last seven days">{[6, 5, 4, 3, 2, 1, 0].map((n) => <i key={n} className={h.done.includes(shiftDay(today, -n)) ? "on" : ""} />)}</div>
-      <button className="remove" aria-label={"Delete " + h.name} onClick={() => { if (confirm("Delete '" + h.name + "' and its streak?")) change("habits", (list) => list.filter((x) => x.id !== h.id)); }}>✕</button>
-    </>}
-  </li>;
-
-  function backup() {
-    download("rizqen-studio-backup-" + today + ".json", JSON.stringify(data), "application/json");
-  }
-  async function restore(event) {
-    const chosen = event.target.files[0];
-    event.target.value = "";
-    if (!chosen) return;
-    const next = readData(await chosen.text());
-    if (!next) return setMessage("That file is not a valid backup.");
-    if (confirm("Replace everything here with the backup?")) { setData(next); setMessage("Backup restored."); }
-  }
-
-  return <div className="app">
-    <aside className="sidebar">
-      <div className="brand"><img src="/logo.svg" alt="" width="38" height="38" /><span><b>RIZQEN</b><small>STUDIO</small></span></div>
-      <p className="nav-label">WORKSPACE</p>
-      <nav aria-label="Main navigation">
-        {Object.keys(ICONS).map((name) => <button key={name} className={tab === name ? "on" : ""} aria-current={tab === name ? "page" : undefined} onClick={() => setTab(name)}><Icon name={name} /><span>{name === "Today" ? "Overview" : name}</span>{tab === name && <i className="active-mark" />}</button>)}
-      </nav>
-      <div className="sidebar-foot"><span className="status-dot" /> Your space, your progress</div>
-    </aside>
-    <main key={tab}>
-      <div className="mobile-brand"><img src="/logo.svg" alt="" width="34" height="34" /><b>RIZQEN <span>STUDIO</span></b></div>
-      {message && <p className="message" role="status">{message} <button onClick={() => setMessage("")}>Dismiss</button></p>}
-
-      {tab === "Today" && <>
-        <header className="page-heading">
-          <div><p className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}</p>
-          <h1>{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}<span>.</span></h1>
-          <p className="subheading">A little progress every day adds up.</p></div>
-          <div className="today-pill">TODAY <span>{new Date().getDate()}</span></div>
-        </header>
-        <section className="summary">
-          <div className="summary-copy"><span className="eyebrow">DAILY PROGRESS</span><b>{total ? done + " of " + total + " habits completed" : "Your journey starts here"}</b><p>{total && done === total ? "You showed up for yourself today. Excellent work." : best ? "Your best current streak is " + best + (best === 1 ? " day." : " days.") : "Build a routine that moves you forward."}</p></div>
-          <div className="ring" style={{ "--p": percent }}><b>{percent}%</b><small>COMPLETE</small></div>
-        </section>
-        <div className="section-heading"><div><span className="eyebrow">YOUR ROUTINE</span><h2>Daily habits</h2></div><button className="text-action" onClick={() => setTab("Habits")}>Manage habits <span>→</span></button></div>
-        {data.habits.length ? <ul>{data.habits.map((h) => habitRow(h, false))}</ul> : <div className="empty-card"><div className="empty-icon">✦</div><b>Make today count</b><p>Add your first habit and start building consistency.</p><button className="primary" onClick={() => setTab("Habits")}>Create a habit <span>＋</span></button></div>}
-      </>}
-
-      {tab === "Habits" && <>
-        <header className="page-heading"><div><p className="eyebrow">SMALL STEPS, BIG CHANGE</p><h1>Habits<span>.</span></h1><p className="subheading">Build consistency, one day at a time.</p></div></header>
-        <div className="section-heading"><div><span className="eyebrow">YOUR ROUTINE</span><h2>All habits</h2></div><span className="count-pill">{total} {total === 1 ? "habit" : "habits"}</span></div>
-        <AddForm placeholder="e.g. Read for 20 minutes" onAdd={addHabit} />
-        {data.habits.length ? <ul>{data.habits.map((h) => habitRow(h, true))}</ul> : <div className="empty-card"><div className="empty-icon">✦</div><b>No habits yet</b><p>Add a habit above to begin your routine.</p></div>}
-      </>}
-
-      {tab === "Savings" && <div className="feature-page"><header className="page-heading"><div><p className="eyebrow">YOUR MONEY, YOUR GOALS</p><h1>Savings<span>.</span></h1><p className="subheading">Make every contribution move you closer.</p></div></header><Savings goals={data.savings} today={today} onChange={(make) => change("savings", make)} /></div>}
-
-      {tab === "Notes" && <>
-        <header className="page-heading"><div><p className="eyebrow">THOUGHTS & IDEAS</p><h1>Notes<span>.</span></h1><p className="subheading">Keep important thoughts in one place.</p></div></header>
-        <section className="notes-card"><textarea value={data.notes} onChange={(e) => change("notes", () => e.target.value)} placeholder="Start writing your thoughts…" aria-label="Notes" /><div className="save-hint"><span className="status-dot" /> Saved automatically on this device</div></section>
-        <section className="backup-card"><div><b>Your data, in your hands</b><p className="empty">Download a backup to keep your notes and progress safe or move to another phone.</p></div><div className="row"><button className="soft" onClick={backup}>Download backup</button><button className="soft" onClick={() => file.current.click()}>Restore backup</button></div><input ref={file} type="file" accept="application/json,.json" onChange={restore} hidden /></section>
-      </>}
-    </main>
-  </div>;
-}
-
+function Entry({item,remove}){const positive=item.type==="save";return <div className="entry-row"><div className={"entry-icon "+(positive?"plus":"minus")}>{positive?"＋":"−"}</div><div className="entry-info"><b>{positive?"Savings":categories[item.category]||"Expense"}</b><small>{item.date}{item.note?" · "+item.note:""}</small></div><strong className={positive?"positive":"negative"}>{positive?"+":"−"}{money(item.amount)}</strong><button className="delete-entry" aria-label="Delete record" onClick={()=>remove(item.id)}>×</button></div>}
 createRoot(document.getElementById("root")).render(<App />);
