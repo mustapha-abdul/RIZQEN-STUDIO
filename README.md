@@ -1,6 +1,6 @@
 # RIZQEN Planner
 
-A small daily planner: today's tasks, habit streaks and notes. Data stays in the visitor's browser, with backup and restore. There are no accounts or billing yet.
+A small daily planner: today's tasks, habit streaks, savings goals and notes. Data stays in the visitor's browser, with backup and restore. There are no accounts or billing yet.
 
 ```bash
 npm install

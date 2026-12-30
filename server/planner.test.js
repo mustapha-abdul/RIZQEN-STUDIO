@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { laterTasks, readData, shiftDay, streak, todayTasks, toggleDay } from "../src/planner.js";
+import { monthly, parseAmount, plan, thisWeek, toCsv, total } from "../src/savings.js";
 
 test("moves between days across months and years", () => {
   assert.equal(shiftDay("2026-12-31", 1), "2027-01-01");
@@ -22,6 +23,26 @@ test("sorts tasks into today and later", () => {
   ];
   assert.deepEqual(todayTasks(tasks, "2026-12-27").map((t) => t.id), ["1", "2"]);
   assert.deepEqual(laterTasks(tasks, "2026-12-27").map((t) => t.id), ["3"]);
+});
+
+test("tracks a savings goal", () => {
+  const entries = [
+    { id: "a", amount: 1000, date: "2026-11-30", note: "" },
+    { id: "b", amount: 500, date: "2026-12-28", note: "=x" },
+    { id: "c", amount: -200, date: "2026-12-30", note: "" }
+  ];
+  assert.equal(parseAmount("₦5,000"), 5000);
+  assert.equal(parseAmount("-3"), 0);
+  assert.equal(total(entries), 1300);
+  assert.equal(thisWeek(entries, "2026-12-30"), 300);
+  assert.deepEqual(monthly(entries, "2026-12-30", 2), [{ key: "2026-11", sum: 1000 }, { key: "2026-12", sum: 300 }]);
+  assert.deepEqual(plan({ target: 2700, date: "2027-01-13", entries }, "2026-12-30"), { left: 1400, days: 14, perDay: 100, perWeek: 700 });
+  assert.ok(toCsv(entries).includes("\"'=x\""));
+});
+
+test("keeps old backups and checks savings", () => {
+  assert.deepEqual(readData('{"tasks":[],"habits":[],"notes":""}').savings, []);
+  assert.equal(readData('{"tasks":[],"habits":[],"notes":"","savings":[{"id":"1"}]}'), null);
 });
 
 test("rejects damaged backup files", () => {

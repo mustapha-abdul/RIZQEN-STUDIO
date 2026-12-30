@@ -1,5 +1,7 @@
+import { validGoals } from "./savings.js";
+
 // Planner data rules, kept separate from the screen so they can be tested.
-export const emptyData = () => ({ tasks: [], habits: [], notes: "" });
+export const emptyData = () => ({ tasks: [], habits: [], notes: "", savings: [] });
 
 export function dayKey(date = new Date()) {
   const two = (n) => String(n).padStart(2, "0");
@@ -33,7 +35,10 @@ export function readData(text) {
     if (!data || !Array.isArray(data.tasks) || !Array.isArray(data.habits) || typeof data.notes !== "string") return null;
     if (!data.tasks.every((t) => t && texts(t.id, t.title, t.due))) return null;
     if (!data.habits.every((h) => h && texts(h.id, h.name) && Array.isArray(h.done))) return null;
-    return { tasks: data.tasks, habits: data.habits, notes: data.notes };
+    // Backups made before savings existed have no savings list.
+    const savings = data.savings ?? [];
+    if (!validGoals(savings)) return null;
+    return { tasks: data.tasks, habits: data.habits, notes: data.notes, savings };
   } catch {
     return null;
   }

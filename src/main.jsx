@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { dayKey, emptyData, laterTasks, readData, shiftDay, streak, todayTasks, toggleDay } from "./planner.js";
+import Savings, { download } from "./Savings.jsx";
 import "./styles.css";
 
 const STORE = "rizqen-planner";
@@ -11,6 +12,7 @@ const ICONS = {
   Today: "M12 3v2m0 14v2M5 5l1.5 1.5m11 11L19 19M3 12h2m14 0h2M5 19l1.5-1.5m11-11L19 5M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   Tasks: "M10 6h10M10 12h10M10 18h10M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
   Habits: "M12 3c1 4 6 5 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 2 1 3 2 3 4 1-2 2-5 1-9",
+  Savings: "M4 7h15a1 1 0 0 1 1 1v11H5a1 1 0 0 1-1-1V6a2 2 0 0 1 2-2h11v3M16 13h.5",
   Notes: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"
 };
 const Icon = ({ name }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
@@ -72,11 +74,7 @@ function App() {
   </li>;
 
   function backup() {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-    link.download = "planner-backup-" + today + ".json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    download("planner-backup-" + today + ".json", JSON.stringify(data), "application/json");
   }
   async function restore(event) {
     const chosen = event.target.files[0];
@@ -126,6 +124,8 @@ function App() {
         <AddForm placeholder="New habit, e.g. Drink water" onAdd={addHabit} today={today} />
         {data.habits.length ? <ul>{data.habits.map((h) => habitRow(h, true))}</ul> : <p className="empty">Tick a habit each day to grow its streak.</p>}
       </>}
+
+      {tab === "Savings" && <Savings goals={data.savings} today={today} onChange={(make) => change("savings", make)} />}
 
       {tab === "Notes" && <>
         <h1>Notes</h1>
